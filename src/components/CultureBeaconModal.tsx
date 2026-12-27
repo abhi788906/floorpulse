@@ -2,10 +2,8 @@ import React, { useState } from 'react';
 import { Calendar, Check, Coffee, Cookie, MapPin, Plus, Sparkles, Users, X } from 'lucide-react';
 import {
   createCultureBeacon,
-  INITIAL_BEACONS,
   toggleBeaconRsvp,
   type BeaconKind,
-  type CultureBeaconItem,
 } from '../engine/commuteAndBeacons';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
@@ -31,8 +29,7 @@ const KIND_STYLE: Record<BeaconKind, { label: string; color: string; bg: string;
 };
 
 export const CultureBeaconStrip: React.FC = () => {
-  const { theme, session } = useFloorPulse();
-  const [beacons, setBeacons] = useState<CultureBeaconItem[]>(INITIAL_BEACONS);
+  const { theme, session, beacons, setBeacons } = useFloorPulse();
   const [modalOpen, setModalOpen] = useState(false);
 
   const [kind, setKind] = useState<BeaconKind>('COFFEE');

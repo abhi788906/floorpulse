@@ -31,7 +31,7 @@ const CATEGORIES: Array<{ id: SafetyCategory; label: string; desc: string }> = [
 ];
 
 export const SafetyShieldPanel: React.FC = () => {
-  const { theme, session } = useFloorPulse();
+  const { theme, session, safetyReports, addSafetyReport } = useFloorPulse();
   const [category, setCategory] = useState<SafetyCategory>('HARASSMENT_OR_DISRESPECT');
   const [anonymous, setAnonymous] = useState(true);
   const [summary, setSummary] = useState('');
@@ -46,6 +46,7 @@ export const SafetyShieldPanel: React.FC = () => {
       anonymous,
       reporterName: session.userName,
     });
+    addSafetyReport(created);
     setReceipt(created);
     setSummary('');
   };
@@ -217,6 +218,32 @@ export const SafetyShieldPanel: React.FC = () => {
             <div>Employee Assistance &amp; Counseling: 1800-102-SAFE</div>
           </div>
         </div>
+
+        {safetyReports.length > 0 && (
+          <div className="fp-card p-5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-mono uppercase" style={{ color: 'var(--fp-text-muted)' }}>
+              <span>Your Private Case Receipts ({safetyReports.length})</span>
+              <span className="text-emerald-400">allow.owner()</span>
+            </div>
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {safetyReports.map((rep) => (
+                <div
+                  key={rep.caseId}
+                  className="p-3 rounded-xl border text-xs space-y-1"
+                  style={{ borderColor: 'var(--fp-border)' }}
+                >
+                  <div className="flex items-center justify-between font-mono">
+                    <strong style={{ color: 'var(--fp-cyan)' }}>{rep.caseId}</strong>
+                    <span className="text-[10px] text-emerald-400">Logged</span>
+                  </div>
+                  <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                    {rep.reporterLabel} &middot; {rep.category.replace(/_/g, ' ')}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,9 +1,9 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
   type FloorPulseSession,
   type GeofenceState,
+  type PresenceStatus,
   type WorkspaceTab,
-  createInitialGeofence,
   disconnectOutsideOffice,
   reconnectInsideOffice,
 } from '../services/amplifyClient';
@@ -12,85 +12,305 @@ import {
   evaluateCampusGeofence,
   type GeoCoordinates,
 } from '../engine/geofence';
+import type { FloorId } from '../data/officeFloorplan';
+import type {
+  ActiveCommuteTrip,
+  CarpoolRide,
+  CultureBeaconItem,
+} from '../engine/commuteAndBeacons';
+import type {
+  PromotionMilestone,
+  SafetyReportReceipt,
+  TeamQuest,
+} from '../engine/mindmapAndSafety';
+import type {
+  AppIntegration,
+  ChatChannel,
+  ChatMessage,
+  JiraTicket,
+} from '../engine/chatCrypto';
+import {
+  createDefaultPersistedState,
+  loadPersistedState,
+  savePersistedState,
+  SYNC_CHANNEL_NAME,
+  type PersistedFloorPulseState,
+} from '../services/persistence';
 
 interface FloorPulseContextValue {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   activeTab: WorkspaceTab;
   setActiveTab: (tab: WorkspaceTab) => void;
-  session: FloorPulseSession;
+  session: FloorPulseSession & { email: string };
+  userFloor: FloorId;
+  setUserFloor: (floor: FloorId) => void;
+  selfStatus: PresenceStatus;
+  selfStatusNote: string;
+  updateSelfPresence: (status: PresenceStatus, note: string) => void;
+  signInProfile: (profile: { userName: string; email: string; roleTitle: string; floor: FloorId }) => void;
+  signOutToSandbox: () => void;
   geofence: GeofenceState;
   lastDistanceMeters: number;
   leaveOfficeGeofence: () => void;
   enterOfficeGeofence: () => void;
   updateDeskCoords: (coords: { x: number; y: number }) => void;
   applyGpsCheck: (coords: GeoCoordinates, wifiConnected: boolean) => { inside: boolean; distanceMeters: number };
+  beacons: CultureBeaconItem[];
+  setBeacons: React.Dispatch<React.SetStateAction<CultureBeaconItem[]>>;
+  carpools: CarpoolRide[];
+  setCarpools: React.Dispatch<React.SetStateAction<CarpoolRide[]>>;
+  activeTrip: ActiveCommuteTrip;
+  setActiveTrip: React.Dispatch<React.SetStateAction<ActiveCommuteTrip>>;
+  milestones: PromotionMilestone[];
+  setMilestones: React.Dispatch<React.SetStateAction<PromotionMilestone[]>>;
+  quests: TeamQuest[];
+  setQuests: React.Dispatch<React.SetStateAction<TeamQuest[]>>;
+  safetyReports: SafetyReportReceipt[];
+  addSafetyReport: (report: SafetyReportReceipt) => void;
+  channels: ChatChannel[];
+  setChannels: React.Dispatch<React.SetStateAction<ChatChannel[]>>;
+  messages: ChatMessage[];
+  setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
+  jiraTickets: JiraTicket[];
+  setJiraTickets: React.Dispatch<React.SetStateAction<JiraTicket[]>>;
+  integrations: AppIntegration[];
+  setIntegrations: React.Dispatch<React.SetStateAction<AppIntegration[]>>;
+  resetDemoState: () => void;
 }
 
 const FloorPulseContext = createContext<FloorPulseContextValue | null>(null);
 
 export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [theme, setTheme] = useState<'light' | 'dark'>('dark');
+  const [state, setState] = useState<PersistedFloorPulseState>(() => loadPersistedState());
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('map');
-  const [geofence, setGeofence] = useState<GeofenceState>(() => createInitialGeofence());
-  const [lastDistanceMeters, setLastDistanceMeters] = useState<number>(12);
-  const [session] = useState<FloorPulseSession>({
-    mode: 'SANDBOX',
-    userName: 'Abhishek Gupta',
-    roleTitle: 'Senior DevSecOps Engineer',
-    officeName: DEFAULT_CAMPUS_PERIMETER.name,
-  });
+  const channelRef = useRef<BroadcastChannel | null>(null);
+  const suppressBroadcastRef = useRef(false);
 
+  // Apply theme to document
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    document.documentElement.setAttribute('data-theme', state.theme);
+  }, [state.theme]);
 
-  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  // Persist to localStorage & broadcast live to sibling browser tabs
+  useEffect(() => {
+    savePersistedState(state);
+    if (!suppressBroadcastRef.current && channelRef.current) {
+      channelRef.current.postMessage({ type: 'SYNC_STATE', payload: state });
+    }
+    suppressBroadcastRef.current = false;
+  }, [state]);
+
+  // Listen for live updates from other tabs via BroadcastChannel
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+      return undefined;
+    }
+    const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+    channelRef.current = channel;
+    channel.onmessage = (event: MessageEvent) => {
+      if (event.data?.type === 'SYNC_STATE' && event.data.payload) {
+        suppressBroadcastRef.current = true;
+        setState(event.data.payload as PersistedFloorPulseState);
+      }
+    };
+    return () => {
+      channel.close();
+      channelRef.current = null;
+    };
+  }, []);
+
+  const toggleTheme = () =>
+    setState((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }));
+
+  const setUserFloor = (floor: FloorId) =>
+    setState((prev) => ({ ...prev, userFloor: floor }));
+
+  const updateSelfPresence = (status: PresenceStatus, note: string) =>
+    setState((prev) => ({
+      ...prev,
+      selfStatus: status,
+      selfStatusNote: note.trim() || prev.selfStatusNote,
+    }));
+
+  const signInProfile = (profile: {
+    userName: string;
+    email: string;
+    roleTitle: string;
+    floor: FloorId;
+  }) => {
+    setState((prev) => ({
+      ...prev,
+      userFloor: profile.floor,
+      session: {
+        ...prev.session,
+        mode: 'AMPLIFY_AUTH',
+        userName: profile.userName.trim(),
+        email: profile.email.trim().toLowerCase(),
+        roleTitle: profile.roleTitle.trim() || 'Cloud Engineer',
+      },
+    }));
+  };
+
+  const signOutToSandbox = () => {
+    const defaults = createDefaultPersistedState();
+    setState((prev) => ({
+      ...prev,
+      session: defaults.session,
+    }));
+  };
 
   const leaveOfficeGeofence = () => {
-    setLastDistanceMeters(420);
-    setGeofence((prev) => disconnectOutsideOffice(prev));
+    setState((prev) => ({
+      ...prev,
+      lastDistanceMeters: 420,
+      geofence: disconnectOutsideOffice(prev.geofence),
+    }));
   };
 
   const enterOfficeGeofence = () => {
-    setLastDistanceMeters(12);
-    setGeofence((prev) => reconnectInsideOffice(prev));
+    setState((prev) => ({
+      ...prev,
+      lastDistanceMeters: 12,
+      geofence: reconnectInsideOffice(prev.geofence),
+    }));
   };
 
   const updateDeskCoords = (coords: { x: number; y: number }) => {
-    setGeofence((prev) => {
-      if (!prev.monitoringActive || !prev.inOfficeGeofence) {
+    setState((prev) => {
+      if (!prev.geofence.monitoringActive || !prev.geofence.inOfficeGeofence) {
         return prev;
       }
       return {
         ...prev,
-        deskCoords: coords,
-        lastCheckedIso: new Date().toISOString(),
+        geofence: {
+          ...prev.geofence,
+          deskCoords: coords,
+          lastCheckedIso: new Date().toISOString(),
+        },
       };
     });
   };
 
   const applyGpsCheck = (coords: GeoCoordinates, wifiConnected: boolean) => {
-    const result = evaluateCampusGeofence(geofence, coords, wifiConnected, DEFAULT_CAMPUS_PERIMETER);
-    setLastDistanceMeters(result.distanceMeters);
-    setGeofence(result.nextState);
+    const result = evaluateCampusGeofence(
+      state.geofence,
+      coords,
+      wifiConnected,
+      DEFAULT_CAMPUS_PERIMETER,
+    );
+    setState((prev) => ({
+      ...prev,
+      lastDistanceMeters: result.distanceMeters,
+      geofence: result.nextState,
+    }));
     return { inside: result.insidePerimeter, distanceMeters: result.distanceMeters };
   };
+
+  const setBeacons: React.Dispatch<React.SetStateAction<CultureBeaconItem[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      beacons: typeof updater === 'function' ? updater(prev.beacons) : updater,
+    }));
+
+  const setCarpools: React.Dispatch<React.SetStateAction<CarpoolRide[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      carpools: typeof updater === 'function' ? updater(prev.carpools) : updater,
+    }));
+
+  const setActiveTrip: React.Dispatch<React.SetStateAction<ActiveCommuteTrip>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      activeTrip: typeof updater === 'function' ? updater(prev.activeTrip) : updater,
+    }));
+
+  const setMilestones: React.Dispatch<React.SetStateAction<PromotionMilestone[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      milestones: typeof updater === 'function' ? updater(prev.milestones) : updater,
+    }));
+
+  const setQuests: React.Dispatch<React.SetStateAction<TeamQuest[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      quests: typeof updater === 'function' ? updater(prev.quests) : updater,
+    }));
+
+  const addSafetyReport = (report: SafetyReportReceipt) =>
+    setState((prev) => ({
+      ...prev,
+      safetyReports: [report, ...prev.safetyReports],
+    }));
+
+  const setChannels: React.Dispatch<React.SetStateAction<ChatChannel[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      channels: typeof updater === 'function' ? updater(prev.channels) : updater,
+    }));
+
+  const setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      messages: typeof updater === 'function' ? updater(prev.messages) : updater,
+    }));
+
+  const setJiraTickets: React.Dispatch<React.SetStateAction<JiraTicket[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      jiraTickets: typeof updater === 'function' ? updater(prev.jiraTickets) : updater,
+    }));
+
+  const setIntegrations: React.Dispatch<React.SetStateAction<AppIntegration[]>> = (updater) =>
+    setState((prev) => ({
+      ...prev,
+      integrations: typeof updater === 'function' ? updater(prev.integrations) : updater,
+    }));
+
+  const resetDemoState = () => setState(createDefaultPersistedState());
 
   return (
     <FloorPulseContext.Provider
       value={{
-        theme,
+        theme: state.theme,
         toggleTheme,
         activeTab,
         setActiveTab,
-        session,
-        geofence,
-        lastDistanceMeters,
+        session: state.session,
+        userFloor: state.userFloor,
+        setUserFloor,
+        selfStatus: state.selfStatus,
+        selfStatusNote: state.selfStatusNote,
+        updateSelfPresence,
+        signInProfile,
+        signOutToSandbox,
+        geofence: state.geofence,
+        lastDistanceMeters: state.lastDistanceMeters,
         leaveOfficeGeofence,
         enterOfficeGeofence,
         updateDeskCoords,
         applyGpsCheck,
+        beacons: state.beacons,
+        setBeacons,
+        carpools: state.carpools,
+        setCarpools,
+        activeTrip: state.activeTrip,
+        setActiveTrip,
+        milestones: state.milestones,
+        setMilestones,
+        quests: state.quests,
+        setQuests,
+        safetyReports: state.safetyReports,
+        addSafetyReport,
+        channels: state.channels,
+        setChannels,
+        messages: state.messages,
+        setMessages,
+        jiraTickets: state.jiraTickets,
+        setJiraTickets,
+        integrations: state.integrations,
+        setIntegrations,
+        resetDemoState,
       }}
     >
       {children}

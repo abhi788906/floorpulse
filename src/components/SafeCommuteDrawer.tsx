@@ -14,13 +14,11 @@ import {
   INITIAL_COMPANY_CAB,
   isSafeHttpsUrl,
   markTripReachedHome,
-  type ActiveCommuteTrip,
 } from '../engine/commuteAndBeacons';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 export const SafeCommuteDrawer: React.FC = () => {
-  const { theme } = useFloorPulse();
-  const [trip, setTrip] = useState<ActiveCommuteTrip>(INITIAL_COMPANY_CAB);
+  const { theme, activeTrip: trip, setActiveTrip: setTrip } = useFloorPulse();
   const [extProvider, setExtProvider] = useState<'UBER' | 'OLA' | 'RAPIDO'>('UBER');
   const [extDriver, setExtDriver] = useState('');
   const [extPlate, setExtPlate] = useState('');

@@ -1,13 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Flame, HeartHandshake, ShieldCheck, Sparkles, ThumbsUp } from 'lucide-react';
-import {
-  evaluateBurnoutGuard,
-  INITIAL_QUESTS,
-  type TeamQuest,
-} from '../engine/mindmapAndSafety';
+import { evaluateBurnoutGuard } from '../engine/mindmapAndSafety';
+import { useFloorPulse } from '../state/FloorPulseStore';
 
 export const TeamQuestsPanel: React.FC = () => {
-  const [quests, setQuests] = useState<TeamQuest[]>(INITIAL_QUESTS);
+  const { quests, setQuests } = useFloorPulse();
   const [weeklyFocusHours, setWeeklyFocusHours] = useState(38);
   const [afterHoursPings, setAfterHoursPings] = useState(1);
 

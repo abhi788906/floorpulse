@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Circle, GitBranch, Plus } from 'lucide-react';
 import {
   calculatePromotionReadiness,
-  INITIAL_MILESTONES,
   type KpiBranchId,
   type PromotionMilestone,
 } from '../engine/mindmapAndSafety';
@@ -19,8 +18,7 @@ const BRANCH_LAYOUT: Record<
 };
 
 export const PromotionMindmap: React.FC = () => {
-  const { theme } = useFloorPulse();
-  const [milestones, setMilestones] = useState<PromotionMilestone[]>(INITIAL_MILESTONES);
+  const { theme, milestones, setMilestones } = useFloorPulse();
   const [selectedBranch, setSelectedBranch] = useState<KpiBranchId | 'all'>('all');
   const [newTitle, setNewTitle] = useState('');
   const [newBranch, setNewBranch] = useState<KpiBranchId>('efficiency');

@@ -9,6 +9,7 @@ import {
   Footprints,
   Layers,
   MapPin,
+  MessageSquare,
   Navigation,
   Search,
   Send,
@@ -192,10 +193,17 @@ const OfficeAvatar: React.FC<{
 };
 
 export const OfficeMapCanvas: React.FC = () => {
-  const { theme, geofence, updateDeskCoords, enterOfficeGeofence, setActiveTab } = useFloorPulse();
+  const {
+    theme,
+    userFloor,
+    geofence,
+    updateDeskCoords,
+    enterOfficeGeofence,
+    setActiveTab,
+  } = useFloorPulse();
   const grid = useMemo(() => buildOfficeGrid(), []);
 
-  const [activeFloor, setActiveFloor] = useState<FloorId>(USER_HOME_FLOOR);
+  const [activeFloor, setActiveFloor] = useState<FloorId>(userFloor);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | PresenceStatus>('ALL');
   const [selectedId, setSelectedId] = useState<string>(INITIAL_COLLEAGUES[2].id);
@@ -236,24 +244,24 @@ export const OfficeMapCanvas: React.FC = () => {
     );
   }, [filteredColleagues, selectedId]);
 
-  const isCrossFloor = selectedColleague !== null && selectedColleague.floorId !== USER_HOME_FLOOR;
+  const isCrossFloor = selectedColleague !== null && selectedColleague.floorId !== userFloor;
 
   // Compute A* path for the currently viewed floor (supports seamless cross-floor elevator handoff!)
   const route = useMemo(() => {
     if (!geofence.monitoringActive || !geofence.deskCoords || !selectedColleague) {
       return { path: [], steps: 0, distanceMeters: 0, etaSeconds: 0 };
     }
-    if (selectedColleague.floorId === USER_HOME_FLOOR && activeFloor === USER_HOME_FLOOR) {
+    if (selectedColleague.floorId === userFloor && activeFloor === userFloor) {
       return findShortestPath(grid, geofence.deskCoords, selectedColleague.coords);
     }
-    if (activeFloor === USER_HOME_FLOOR && isCrossFloor) {
+    if (activeFloor === userFloor && isCrossFloor) {
       return findShortestPath(grid, geofence.deskCoords, ELEVATOR_POINT);
     }
     if (activeFloor === selectedColleague.floorId && isCrossFloor) {
       return findShortestPath(grid, ELEVATOR_POINT, selectedColleague.coords);
     }
     return { path: [], steps: 0, distanceMeters: 0, etaSeconds: 0 };
-  }, [grid, geofence.monitoringActive, geofence.deskCoords, selectedColleague, activeFloor, isCrossFloor]);
+  }, [grid, geofence.monitoringActive, geofence.deskCoords, selectedColleague, activeFloor, isCrossFloor, userFloor]);
 
   const routePointsAttr = useMemo(() => {
     return route.path
@@ -267,7 +275,7 @@ export const OfficeMapCanvas: React.FC = () => {
   };
 
   const handleTileClick = (pt: GridPoint) => {
-    if (!geofence.monitoringActive || activeFloor !== USER_HOME_FLOOR) return;
+    if (!geofence.monitoringActive || activeFloor !== userFloor) return;
     if (isWalkable(grid, pt)) {
       updateDeskCoords(pt);
     }
@@ -803,14 +811,14 @@ export const OfficeMapCanvas: React.FC = () => {
                 );
               })}
 
-              {/* Your Avatar (Rendered ONLY on your home floor F4 when inside office geofence!) */}
+              {/* Your Avatar (Rendered ONLY on your home floor when inside office geofence!) */}
               {geofence.monitoringActive &&
                 geofence.deskCoords &&
-                activeFloor === USER_HOME_FLOOR && (
+                activeFloor === userFloor && (
                   <OfficeAvatar
                     cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
                     cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
-                    label="You · F4"
+                    label={`You · ${userFloor}`}
                     shirtColor="#06b6d4"
                     hairColor="#0f172a"
                     statusColor="#22d3ee"
@@ -987,12 +995,12 @@ export const OfficeMapCanvas: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-1">
+              <div className="pt-1 flex gap-2">
                 {selectedColleague.status === 'DEEP_FOCUS' ? (
                   <button
                     type="button"
                     onClick={() => handleSendPing(selectedColleague)}
-                    className="fp-btn w-full py-2.5 px-4 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-2"
+                    className="fp-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5"
                     style={{
                       borderColor: 'rgba(239, 68, 68, 0.4)',
                       background: 'rgba(239, 68, 68, 0.1)',
@@ -1002,12 +1010,12 @@ export const OfficeMapCanvas: React.FC = () => {
                     {pingSentTo === selectedColleague.id ? (
                       <>
                         <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                        Async Note Queued (Focus Respected)
+                        Async Note Queued
                       </>
                     ) : (
                       <>
                         <ShieldCheck className="h-4 w-4" />
-                        Respect Deep Focus &middot; Queue Async Ping
+                        Queue Async Ping
                       </>
                     )}
                   </button>
@@ -1015,21 +1023,32 @@ export const OfficeMapCanvas: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleSendPing(selectedColleague)}
-                    className="fp-btn fp-pill-cta w-full py-2.5 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
+                    className="fp-btn fp-pill-cta flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                   >
                     {pingSentTo === selectedColleague.id ? (
                       <>
                         <CheckCircle2 className="h-4 w-4" />
-                        Ping Sent to {selectedColleague.name.split(' ')[0]}!
+                        Ping Sent!
                       </>
                     ) : (
                       <>
                         <Send className="h-3.5 w-3.5" />
-                        Wave &amp; Head to {selectedColleague.floorId}
+                        Wave &amp; Walk ({selectedColleague.floorId})
                       </>
                     )}
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('workhub')}
+                  aria-label={`Open encrypted chat with ${selectedColleague.name}`}
+                  className="fp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5 shrink-0"
+                  style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
+                >
+                  <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
+                  Chat
+                </button>
               </div>
             </div>
           )}
