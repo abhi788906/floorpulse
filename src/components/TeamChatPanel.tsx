@@ -1,21 +1,35 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCheck,
+  CornerUpLeft,
   Hash,
   Lock,
-  MessageSquare,
+  Search,
   Send,
   Share2,
   Smile,
-  User,
+  X,
 } from 'lucide-react';
 import {
   CURATED_GIFS,
   encryptChatMessage,
   generateChannelAesKey,
+  summarizeReactions,
+  toggleUserReaction,
   type ChatChannel,
   type ChatMessage,
 } from '../engine/chatCrypto';
 import { useFloorPulse } from '../state/FloorPulseStore';
+
+const QUICK_REACTIONS = ['👍', '🚀', '☕', '❤️'];
+
+function formatMsgTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return 'Now';
+  }
+}
 
 export const TeamChatPanel: React.FC = () => {
   const {
@@ -29,11 +43,16 @@ export const TeamChatPanel: React.FC = () => {
   } = useFloorPulse();
 
   const [activeChannelId, setActiveChannelId] = useState<string>(channels[0]?.id ?? 'ch-cloud-sec');
+  const [chatSearch, setChatSearch] = useState('');
+  const [chatFilter, setChatFilter] = useState<'ALL' | 'UNREAD' | 'GROUP' | 'DM'>('ALL');
   const [draft, setDraft] = useState('');
   const [gifPickerOpen, setGifPickerOpen] = useState(false);
   const [selectedGifId, setSelectedGifId] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [showCiphertext, setShowCiphertext] = useState(false);
+  const [typingLabel, setTypingLabel] = useState<string | null>(null);
   const keyRef = useRef<CryptoKey | null>(null);
+  const feedEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof globalThis.crypto?.subtle !== 'undefined') {
@@ -46,10 +65,29 @@ export const TeamChatPanel: React.FC = () => {
   const activeChannel: ChatChannel =
     channels.find((c) => c.id === activeChannelId) ?? channels[0];
 
-  const channelMessages = messages.filter((m) => m.channelId === activeChannel.id);
+  const filteredChannels = useMemo(() => {
+    const q = chatSearch.trim().toLowerCase();
+    return channels.filter((ch) => {
+      if (chatFilter === 'UNREAD' && ch.unread === 0) return false;
+      if (chatFilter === 'GROUP' && ch.kind !== 'GROUP') return false;
+      if (chatFilter === 'DM' && ch.kind !== 'DM') return false;
+      if (!q) return true;
+      return ch.name.toLowerCase().includes(q) || ch.topic.toLowerCase().includes(q);
+    });
+  }, [channels, chatSearch, chatFilter]);
+
+  const channelMessages = useMemo(
+    () => messages.filter((m) => m.channelId === activeChannel.id),
+    [messages, activeChannel.id],
+  );
+
+  useEffect(() => {
+    feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [channelMessages.length, activeChannel.id]);
 
   const handleSelectChannel = (id: string) => {
     setActiveChannelId(id);
+    setReplyingTo(null);
     setChannels((prev) => prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c)));
   };
 
@@ -58,6 +96,16 @@ export const TeamChatPanel: React.FC = () => {
     const next = order[(order.indexOf(activeChannel.bridgeTarget) + 1) % order.length];
     setChannels((prev) =>
       prev.map((c) => (c.id === activeChannel.id ? { ...c, bridgeTarget: next } : c)),
+    );
+  };
+
+  const handleReact = (msgId: string, emoji: string) => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId
+          ? { ...m, userReactions: toggleUserReaction(m.userReactions, session.userName, emoji) }
+          : m,
+      ),
     );
   };
 
@@ -92,136 +140,241 @@ export const TeamChatPanel: React.FC = () => {
       ivHex,
       gifId: selectedGifId ?? undefined,
       bridgedTo: activeChannel.bridgeTarget === 'NONE' ? null : activeChannel.bridgeTarget,
+      replyTo: replyingTo
+        ? { senderName: replyingTo.senderName, snippet: replyingTo.plaintext.slice(0, 65) }
+        : null,
       sentAtIso: new Date().toISOString(),
     };
 
     setMessages((prev) => [...prev, nextMsg]);
     setDraft('');
     setSelectedGifId(null);
+    setReplyingTo(null);
     setGifPickerOpen(false);
+
+    // Friendly live WhatsApp typing indicator + quick colleague ack on DMs
+    if (activeChannel.kind === 'DM') {
+      const peerName = activeChannel.name;
+      const peerInitials = peerName
+        .split(' ')
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      setTypingLabel(`${peerName.split(' ')[0]} is typing...`);
+      window.setTimeout(async () => {
+        setTypingLabel(null);
+        const replyPlain = `Got it! Catching you on Floor 4 in 2 mins 👍`;
+        let replyCipher = '4e9a2c1b7d03f8a6510c2e9d8b74a1f2';
+        let replyIv = '8b2c4e1a9f03d7126e5a9c04';
+        if (keyRef.current) {
+          const encReply = await encryptChatMessage(replyPlain, keyRef.current);
+          replyCipher = encReply.ciphertextHex.slice(0, 32);
+          replyIv = encReply.ivHex;
+        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-reply-${Date.now()}`,
+            channelId: activeChannel.id,
+            senderName: peerName,
+            senderInitials: peerInitials,
+            plaintext: replyPlain,
+            ciphertextPreview: replyCipher,
+            ivHex: replyIv,
+            bridgedTo: null,
+            sentAtIso: new Date().toISOString(),
+          },
+        ]);
+      }, 1100);
+    }
   };
 
   const isDark = theme === 'dark';
 
   return (
-    <section aria-label="Encrypted team chat and Slack/Teams bridge" className="fp-card overflow-hidden">
-      <div className="grid lg:grid-cols-12 min-h-[480px]">
-        {/* Left Sidebar: Group Channels & Direct Messages */}
+    <section
+      aria-label="WhatsApp-style encrypted team chat"
+      className="fp-card overflow-hidden"
+      style={{ borderColor: isDark ? 'rgba(148, 163, 184, 0.18)' : '#cbd5e1' }}
+    >
+      <div className="grid lg:grid-cols-12 min-h-[540px]">
+        {/* Left Sidebar: WhatsApp-Style Chat List */}
         <aside
-          className="lg:col-span-4 border-b lg:border-b-0 lg:border-r p-4 space-y-5"
+          className="lg:col-span-4 border-b lg:border-b-0 lg:border-r flex flex-col"
           style={{
             borderColor: 'var(--fp-border)',
-            background: isDark ? 'rgba(5, 8, 20, 0.55)' : '#f8fafc',
+            background: isDark ? '#080e1c' : '#ffffff',
           }}
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 font-display font-bold text-sm">
-              <MessageSquare className="h-4 w-4 text-cyan-400" />
-              Encrypted Team Chat
+          {/* Sidebar Header & Search */}
+          <div className="p-3.5 border-b space-y-2.5" style={{ borderColor: 'var(--fp-border)' }}>
+            <div className="flex items-center justify-between">
+              <span className="font-display font-bold text-base">Chats</span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 inline-flex items-center gap-1">
+                <Lock className="h-2.5 w-2.5" /> E2EE
+              </span>
             </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">
-              AES-256-GCM
-            </span>
-          </div>
 
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-mono uppercase tracking-wider px-2" style={{ color: 'var(--fp-text-muted)' }}>
-              Team Channels
+            <div className="relative">
+              <Search
+                className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: 'var(--fp-text-muted)' }}
+              />
+              <input
+                type="search"
+                value={chatSearch}
+                onChange={(e) => setChatSearch(e.target.value)}
+                placeholder="Search or start new chat..."
+                aria-label="Search chats and channels"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs border outline-none"
+                style={{
+                  background: isDark ? 'rgba(15, 23, 42, 0.75)' : '#f1f5f9',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
             </div>
-            {channels
-              .filter((c) => c.kind === 'GROUP')
-              .map((ch) => {
-                const active = ch.id === activeChannel.id;
+
+            <div className="flex items-center gap-1.5">
+              {(['ALL', 'UNREAD', 'GROUP', 'DM'] as const).map((f) => {
+                const active = chatFilter === f;
                 return (
                   <button
-                    key={ch.id}
+                    key={f}
                     type="button"
-                    onClick={() => handleSelectChannel(ch.id)}
-                    className="fp-btn w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2"
+                    onClick={() => setChatFilter(f)}
+                    className="fp-btn px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
                     style={{
-                      background: active ? 'var(--fp-accent-soft)' : 'transparent',
-                      color: active ? 'var(--fp-cyan)' : 'var(--fp-text)',
+                      background: active
+                        ? 'rgba(16, 185, 129, 0.18)'
+                        : isDark
+                          ? 'rgba(30, 41, 59, 0.5)'
+                          : '#f1f5f9',
+                      color: active ? '#34d399' : 'var(--fp-text-muted)',
                     }}
                   >
-                    <span className="inline-flex items-center gap-1.5 truncate">
-                      <Hash className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                      <span className="truncate">{ch.name.replace(/^#/, '')}</span>
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {ch.bridgeTarget !== 'NONE' && (
-                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded border border-cyan-500/30 text-cyan-400">
-                          {ch.bridgeTarget}
-                        </span>
-                      )}
+                    {f === 'ALL' ? 'All' : f === 'UNREAD' ? 'Unread' : f === 'GROUP' ? 'Groups' : 'DMs'}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Chat Rows */}
+          <div className="flex-1 overflow-y-auto divide-y" style={{ borderColor: 'var(--fp-border)' }}>
+            {filteredChannels.map((ch) => {
+              const active = ch.id === activeChannel.id;
+              const lastMsg = [...messages].reverse().find((m) => m.channelId === ch.id);
+              const initials =
+                ch.kind === 'GROUP'
+                  ? '#'
+                  : ch.name
+                      .split(' ')
+                      .map((p) => p[0])
+                      .join('')
+                      .slice(0, 2);
+
+              return (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => handleSelectChannel(ch.id)}
+                  className="fp-btn w-full text-left px-3.5 py-3 flex items-center gap-3"
+                  style={{
+                    background: active
+                      ? isDark
+                        ? 'rgba(16, 185, 129, 0.12)'
+                        : '#f0fdf4'
+                      : 'transparent',
+                  }}
+                >
+                  <div className="relative shrink-0">
+                    <div
+                      className="h-10 w-10 rounded-full flex items-center justify-center font-display font-bold text-xs text-white"
+                      style={{
+                        background:
+                          ch.kind === 'GROUP'
+                            ? 'linear-gradient(135deg, #06b6d4, #0284c7)'
+                            : 'linear-gradient(135deg, #10b981, #059669)',
+                      }}
+                    >
+                      {ch.kind === 'GROUP' ? <Hash className="h-4 w-4" /> : initials}
+                    </div>
+                    {ch.kind === 'DM' && (
+                      <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-[#080e1c]" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs sm:text-sm font-semibold truncate">{ch.name}</span>
+                      <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--fp-text-muted)' }}>
+                        {lastMsg ? formatMsgTime(lastMsg.sentAtIso) : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 mt-0.5">
+                      <span className="text-[11px] truncate" style={{ color: 'var(--fp-text-muted)' }}>
+                        {lastMsg ? lastMsg.plaintext : ch.topic}
+                      </span>
                       {ch.unread > 0 && (
-                        <span className="h-4 min-w-[16px] px-1 rounded-full bg-cyan-400 text-[#050814] text-[10px] font-bold flex items-center justify-center">
+                        <span className="h-4 min-w-[16px] px-1 rounded-full bg-emerald-400 text-[#050814] text-[10px] font-bold inline-flex items-center justify-center shrink-0">
                           {ch.unread}
                         </span>
                       )}
                     </div>
-                  </button>
-                );
-              })}
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-mono uppercase tracking-wider px-2" style={{ color: 'var(--fp-text-muted)' }}>
-              Encrypted Direct Messages
-            </div>
-            {channels
-              .filter((c) => c.kind === 'DM')
-              .map((ch) => {
-                const active = ch.id === activeChannel.id;
-                return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => handleSelectChannel(ch.id)}
-                    className="fp-btn w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2"
-                    style={{
-                      background: active ? 'var(--fp-accent-soft)' : 'transparent',
-                      color: active ? 'var(--fp-cyan)' : 'var(--fp-text)',
-                    }}
-                  >
-                    <span className="inline-flex items-center gap-2 truncate">
-                      <User className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                      <span className="truncate">{ch.name}</span>
-                    </span>
-                    {ch.unread > 0 && (
-                      <span className="h-4 min-w-[16px] px-1 rounded-full bg-amber-400 text-[#050814] text-[10px] font-bold flex items-center justify-center">
-                        {ch.unread}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </aside>
 
-        {/* Right: Active Encrypted Thread + Composer + GIF Picker */}
-        <div className="lg:col-span-8 flex flex-col justify-between">
-          {/* Channel Header */}
+        {/* Right: WhatsApp-Style Chat Thread */}
+        <div
+          className="lg:col-span-8 flex flex-col justify-between"
+          style={{
+            background: isDark
+              ? 'radial-gradient(circle at 20% 20%, rgba(6, 78, 91, 0.16), #060b16 70%)'
+              : '#efeae2',
+          }}
+        >
+          {/* Active Chat Top Bar */}
           <div
-            className="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
-            style={{ borderColor: 'var(--fp-border)' }}
+            className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-3"
+            style={{
+              borderColor: 'var(--fp-border)',
+              background: isDark ? '#0b1324' : '#f0f2f5',
+            }}
           >
-            <div className="min-w-0">
-              <div className="font-display font-bold text-sm flex items-center gap-2">
-                <span>{activeChannel.name}</span>
-                <span className="text-[11px] font-mono font-normal" style={{ color: 'var(--fp-text-muted)' }}>
-                  {activeChannel.membersCount} members
-                </span>
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="h-9 w-9 rounded-full flex items-center justify-center font-display font-bold text-xs text-white shrink-0"
+                style={{
+                  background:
+                    activeChannel.kind === 'GROUP'
+                      ? 'linear-gradient(135deg, #06b6d4, #0284c7)'
+                      : 'linear-gradient(135deg, #10b981, #059669)',
+                }}
+              >
+                {activeChannel.kind === 'GROUP' ? <Hash className="h-4 w-4" /> : activeChannel.name.slice(0, 2).toUpperCase()}
               </div>
-              <p className="text-xs truncate" style={{ color: 'var(--fp-text-muted)' }}>
-                {activeChannel.topic}
-              </p>
+              <div className="min-w-0">
+                <div className="font-display font-bold text-sm truncate">{activeChannel.name}</div>
+                <div className="text-[11px] truncate" style={{ color: typingLabel ? '#34d399' : 'var(--fp-text-muted)' }}>
+                  {typingLabel ??
+                    (activeChannel.kind === 'DM'
+                      ? 'online · Floor 4 Office Wi-Fi'
+                      : `${activeChannel.membersCount} participants · ${activeChannel.topic}`)}
+                </div>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleCycleBridge}
-                className="fp-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border"
+                className="fp-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border"
                 style={{
                   borderColor:
                     activeChannel.bridgeTarget === 'NONE'
@@ -234,88 +387,123 @@ export const TeamChatPanel: React.FC = () => {
                 }}
               >
                 <Share2 className="h-3 w-3" />
-                Bridge: {activeChannel.bridgeTarget === 'NONE' ? 'Off' : activeChannel.bridgeTarget}
+                {activeChannel.bridgeTarget === 'NONE' ? 'Bridge Off' : activeChannel.bridgeTarget}
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowCiphertext((s) => !s)}
-                className="fp-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono border"
+                className="fp-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border"
                 style={{
-                  borderColor: showCiphertext ? 'rgba(16, 185, 129, 0.45)' : 'var(--fp-border)',
+                  borderColor: showCiphertext ? 'rgba(16, 185, 129, 0.5)' : 'var(--fp-border)',
                   color: showCiphertext ? '#34d399' : 'var(--fp-text-muted)',
                 }}
               >
                 <Lock className="h-3 w-3" />
-                {showCiphertext ? 'Hide Ciphertext' : 'Inspect E2EE'}
+                {showCiphertext ? 'Hide E2EE' : 'Inspect E2EE'}
               </button>
             </div>
           </div>
 
-          {/* Messages Feed */}
-          <div className="flex-1 p-5 space-y-4 overflow-y-auto max-h-[340px]">
+          {/* WhatsApp Message Bubbles Canvas */}
+          <div className="flex-1 p-4 sm:p-5 space-y-3 overflow-y-auto max-h-[380px]">
+            {/* WhatsApp Signature E2EE Notice Pill */}
+            <div className="flex justify-center pb-1">
+              <span
+                className="text-[11px] px-3 py-1 rounded-lg inline-flex items-center gap-1.5 text-center"
+                style={{
+                  background: isDark ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.9)',
+                  color: isDark ? '#fbbf24' : '#92400e',
+                }}
+              >
+                <Lock className="h-3 w-3 shrink-0" />
+                Messages are end-to-end encrypted (AES-256-GCM). No one outside this chat can read them.
+              </span>
+            </div>
+
             {channelMessages.map((msg) => {
+              const isMine = msg.senderName === session.userName;
               const gif = msg.gifId ? CURATED_GIFS.find((g) => g.id === msg.gifId) : null;
               const linkedTicket = msg.jiraKey
                 ? jiraTickets.find((t) => t.key === msg.jiraKey)
                 : null;
-              return (
-                <div key={msg.id} className="flex items-start gap-3">
-                  <div
-                    className="h-8 w-8 rounded-xl flex items-center justify-center text-xs font-display font-bold text-white shrink-0"
-                    style={{ background: 'linear-gradient(135deg, #06b6d4, #0284c7)' }}
-                  >
-                    {msg.senderInitials}
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-bold">{msg.senderName}</span>
-                      <span className="text-[10px] font-mono text-emerald-400 inline-flex items-center gap-1">
-                        <Lock className="h-2.5 w-2.5" /> E2EE
-                      </span>
-                      {msg.bridgedTo && (
-                        <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-400">
-                          Synced &rarr; {msg.bridgedTo}
-                        </span>
-                      )}
-                    </div>
 
-                    <p className="text-xs sm:text-sm leading-relaxed">{msg.plaintext}</p>
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className="max-w-[85%] sm:max-w-[74%] rounded-2xl px-3.5 py-2.5 shadow-sm space-y-1.5 group relative"
+                    style={{
+                      background: isMine
+                        ? isDark
+                          ? '#064e5b'
+                          : '#d9fdd3'
+                        : isDark
+                          ? '#111b2e'
+                          : '#ffffff',
+                      color: isDark ? '#f8fafc' : '#090d16',
+                      borderTopRightRadius: isMine ? '4px' : '16px',
+                      borderTopLeftRadius: isMine ? '16px' : '4px',
+                    }}
+                  >
+                    {!isMine && (
+                      <div className="text-[11px] font-bold" style={{ color: '#22d3ee' }}>
+                        {msg.senderName}
+                      </div>
+                    )}
+
+                    {/* Quoted Reply Block */}
+                    {msg.replyTo && (
+                      <div
+                        className="px-2.5 py-1.5 rounded-lg border-l-2 text-[11px]"
+                        style={{
+                          background: isDark ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.06)',
+                          borderColor: '#22d3ee',
+                        }}
+                      >
+                        <div className="font-bold text-cyan-400">{msg.replyTo.senderName}</div>
+                        <div className="truncate opacity-80">{msg.replyTo.snippet}</div>
+                      </div>
+                    )}
+
+                    <p className="text-xs sm:text-sm leading-relaxed break-words">
+                      {msg.plaintext}
+                    </p>
 
                     {gif && (
                       <div
-                        className="inline-flex items-center gap-3 px-3.5 py-2.5 rounded-xl border"
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl border"
                         style={{
-                          background: isDark ? 'rgba(11, 16, 34, 0.9)' : '#f1f5f9',
+                          background: isDark ? 'rgba(5, 8, 20, 0.65)' : '#f8fafc',
                           borderColor: gif.accent,
                         }}
                       >
                         <span
-                          className="text-xs font-mono font-bold px-2 py-1 rounded-lg"
+                          className="text-[11px] font-mono font-bold px-2 py-0.5 rounded"
                           style={{ background: `${gif.accent}24`, color: gif.accent }}
                         >
                           {gif.badge}
                         </span>
-                        <div>
+                        <div className="min-w-0">
                           <div className="font-display font-bold text-xs" style={{ color: gif.accent }}>
                             {gif.label}
                           </div>
-                          <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
-                            {gif.caption}
-                          </div>
+                          <div className="text-[10px] opacity-80">{gif.caption}</div>
                         </div>
                       </div>
                     )}
 
                     {linkedTicket && (
                       <div
-                        className="p-3 rounded-xl border max-w-md space-y-1"
+                        className="p-2.5 rounded-xl border space-y-0.5"
                         style={{
-                          background: isDark ? 'rgba(5, 8, 20, 0.7)' : '#f8fafc',
+                          background: isDark ? 'rgba(5, 8, 20, 0.6)' : '#f8fafc',
                           borderColor: 'rgba(34, 211, 238, 0.35)',
                         }}
                       >
-                        <div className="flex items-center justify-between text-[11px] font-mono">
+                        <div className="flex items-center justify-between text-[10px] font-mono">
                           <strong style={{ color: 'var(--fp-cyan)' }}>JIRA · {linkedTicket.key}</strong>
                           <span className="text-emerald-400">{linkedTicket.status.replace('_', ' ')}</span>
                         </div>
@@ -324,36 +512,111 @@ export const TeamChatPanel: React.FC = () => {
                     )}
 
                     {showCiphertext && (
-                      <div
-                        className="text-[10px] font-mono px-2.5 py-1.5 rounded-lg border break-all"
-                        style={{
-                          borderColor: 'rgba(16, 185, 129, 0.3)',
-                          background: 'rgba(16, 185, 129, 0.06)',
-                          color: '#34d399',
-                        }}
-                      >
-                        AES-256-GCM cipher: {msg.ciphertextPreview}... &middot; iv: {msg.ivHex}
+                      <div className="text-[10px] font-mono opacity-80 break-all pt-1 border-t border-white/10">
+                        AES-256-GCM: {msg.ciphertextPreview}...
                       </div>
                     )}
+
+                    {/* Bubble Footer: Timestamp + WhatsApp Blue Double-Tick + Quick Reply/React */}
+                    <div className="flex items-center justify-between gap-4 pt-0.5">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setReplyingTo(msg)}
+                          title="Quote reply"
+                          className="opacity-65 hover:opacity-100 text-[10px] inline-flex items-center gap-0.5"
+                        >
+                          <CornerUpLeft className="h-3 w-3" />
+                        </button>
+                        {QUICK_REACTIONS.map((emoji) => {
+                          const myPick = msg.userReactions?.[session.userName] === emoji;
+                          return (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => handleReact(msg.id, emoji)}
+                              className={`text-[11px] px-1 rounded ${
+                                myPick
+                                  ? 'opacity-100 bg-cyan-400/25'
+                                  : 'opacity-60 hover:opacity-100'
+                              }`}
+                              title={myPick ? `Remove ${emoji}` : `React ${emoji}`}
+                            >
+                              {emoji}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1 text-[10px] opacity-75 font-mono shrink-0">
+                        {msg.bridgedTo && <span className="text-cyan-300">{msg.bridgedTo} ·</span>}
+                        <span>{formatMsgTime(msg.sentAtIso)}</span>
+                        {isMine && <CheckCheck className="h-3.5 w-3.5 text-sky-400" />}
+                      </div>
+                    </div>
                   </div>
+
+                  {/* Reaction Counter Pills below Bubble (1 reaction per user, click to toggle off) */}
+                  {summarizeReactions(msg.userReactions).length > 0 && (
+                    <div className="flex items-center gap-1 mt-1 px-1">
+                      {summarizeReactions(msg.userReactions).map(({ emoji, count }) => {
+                        const mine = msg.userReactions?.[session.userName] === emoji;
+                        return (
+                          <button
+                            key={emoji}
+                            type="button"
+                            onClick={() => handleReact(msg.id, emoji)}
+                            className="text-[11px] px-1.5 py-0.2 rounded-full border"
+                            style={{
+                              background: mine ? 'var(--fp-accent-soft)' : isDark ? '#0f172a' : '#ffffff',
+                              borderColor: mine ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                            }}
+                          >
+                            {emoji} {count}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}
-
-            {channelMessages.length === 0 && (
-              <div className="py-10 text-center text-xs" style={{ color: 'var(--fp-text-muted)' }}>
-                Start an AES-256-GCM encrypted conversation in {activeChannel.name}.
-              </div>
-            )}
+            <div ref={feedEndRef} />
           </div>
+
+          {/* Quoted Reply Preview Strip */}
+          {replyingTo && (
+            <div
+              className="px-4 py-2 border-t flex items-center justify-between gap-3 text-xs"
+              style={{
+                borderColor: 'var(--fp-border)',
+                background: isDark ? '#0b1324' : '#f0f2f5',
+              }}
+            >
+              <div className="border-l-2 border-cyan-400 pl-2.5 min-w-0">
+                <div className="font-bold text-cyan-400 text-[11px]">{replyingTo.senderName}</div>
+                <div className="truncate text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                  {replyingTo.plaintext}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplyingTo(null)}
+                aria-label="Cancel quote reply"
+                className="fp-btn p-1 rounded-full"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Curated Animated Reaction GIF Picker */}
           {gifPickerOpen && (
             <div
-              className="px-5 py-3 border-t grid grid-cols-2 sm:grid-cols-4 gap-2"
+              className="px-4 py-2.5 border-t grid grid-cols-2 sm:grid-cols-4 gap-2"
               style={{
                 borderColor: 'var(--fp-border)',
-                background: isDark ? 'rgba(5, 8, 20, 0.8)' : '#f8fafc',
+                background: isDark ? '#0b1324' : '#f8fafc',
               }}
             >
               {CURATED_GIFS.map((g) => {
@@ -381,37 +644,39 @@ export const TeamChatPanel: React.FC = () => {
             </div>
           )}
 
-          {/* Message Composer */}
+          {/* WhatsApp Pill Composer */}
           <form
             onSubmit={(e) => {
               void handleSend(e);
             }}
-            className="p-4 border-t flex items-center gap-2.5"
-            style={{ borderColor: 'var(--fp-border)' }}
+            className="p-3 border-t flex items-center gap-2"
+            style={{
+              borderColor: 'var(--fp-border)',
+              background: isDark ? '#0b1324' : '#f0f2f5',
+            }}
           >
             <button
               type="button"
               onClick={() => setGifPickerOpen((o) => !o)}
               aria-label="Toggle reaction GIF picker"
-              className="fp-btn h-10 px-3 rounded-xl border inline-flex items-center gap-1.5 text-xs font-semibold shrink-0"
+              className="fp-btn h-10 w-10 rounded-full border flex items-center justify-center shrink-0"
               style={{
                 borderColor: selectedGifId ? 'var(--fp-cyan)' : 'var(--fp-border)',
                 color: selectedGifId ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
               }}
             >
               <Smile className="h-4 w-4" />
-              <span className="hidden sm:inline">{selectedGifId ? 'GIF Ready' : 'GIF'}</span>
             </button>
 
             <input
               type="text"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder={`Message ${activeChannel.name} (AES-256-GCM encrypted)...`}
-              aria-label="Write encrypted chat message"
-              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm border outline-none"
+              placeholder="Type a message..."
+              aria-label="Write encrypted WhatsApp-style message"
+              className="flex-1 min-w-0 px-4 py-2.5 rounded-full text-xs sm:text-sm border outline-none"
               style={{
-                background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                background: isDark ? '#111b2e' : '#ffffff',
                 borderColor: 'var(--fp-border)',
                 color: 'var(--fp-text)',
               }}
@@ -419,10 +684,11 @@ export const TeamChatPanel: React.FC = () => {
 
             <button
               type="submit"
-              className="fp-btn fp-pill-cta h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              aria-label="Send message"
+              className="fp-btn h-10 w-10 rounded-full flex items-center justify-center shrink-0 text-white"
+              style={{ background: 'linear-gradient(135deg, #10b981, #06b6d4)' }}
             >
-              <Send className="h-3.5 w-3.5" />
-              Send
+              <Send className="h-4 w-4" />
             </button>
           </form>
         </div>

@@ -5,6 +5,8 @@ import {
   encryptChatMessage,
   generateChannelAesKey,
   isValidIntegrationWebhook,
+  summarizeReactions,
+  toggleUserReaction,
 } from '../../src/engine/chatCrypto';
 
 describe('E2EE Team Chat (Web Crypto AES-256-GCM) & Integrations', () => {
@@ -33,5 +35,22 @@ describe('E2EE Team Chat (Web Crypto AES-256-GCM) & Integrations', () => {
     expect(advanceJiraStatus('IN_PROGRESS')).toBe('IN_REVIEW');
     expect(advanceJiraStatus('IN_REVIEW')).toBe('DONE');
     expect(advanceJiraStatus('DONE')).toBe('TODO');
+  });
+
+  it('enforces WhatsApp 1-emoji-per-user reaction rule (replace or toggle off)', () => {
+    const r1 = toggleUserReaction(undefined, 'Abhishek Gupta', '👍');
+    expect(summarizeReactions(r1)).toEqual([{ emoji: '👍', count: 1 }]);
+
+    // Picking a different emoji replaces the previous one instead of stacking
+    const r2 = toggleUserReaction(r1, 'Abhishek Gupta', '🚀');
+    expect(summarizeReactions(r2)).toEqual([{ emoji: '🚀', count: 1 }]);
+
+    // Another colleague can add their own reaction cleanly
+    const r3 = toggleUserReaction(r2, 'Priya Nair', '🚀');
+    expect(summarizeReactions(r3)).toEqual([{ emoji: '🚀', count: 2 }]);
+
+    // Clicking the same emoji again toggles it off
+    const r4 = toggleUserReaction(r3, 'Abhishek Gupta', '🚀');
+    expect(summarizeReactions(r4)).toEqual([{ emoji: '🚀', count: 1 }]);
   });
 });

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  advanceCommuteMilestone,
+  COMMUTE_MILESTONES,
+  createCommuteHistoryEntry,
   createCultureBeacon,
+  DEFAULT_EMERGENCY_CONTACT,
   INITIAL_BEACONS,
   INITIAL_CARPOOLS,
   INITIAL_COMPANY_CAB,
@@ -9,6 +13,7 @@ import {
   releaseCarpoolSeat,
   reserveCarpoolSeat,
   toggleBeaconRsvp,
+  verifyBoardingOtp,
 } from '../../src/engine/commuteAndBeacons';
 
 describe('Safe Commute URL Security & Check-In Invariants', () => {
@@ -27,6 +32,22 @@ describe('Safe Commute URL Security & Check-In Invariants', () => {
     expect(completed.etaMinutes).toBe(0);
     expect(completed.liveShareUrl).toBeNull();
     expect(completed.checkedInAtIso).not.toBeNull();
+    expect(completed.milestoneIndex).toBe(COMMUTE_MILESTONES.length - 1);
+  });
+
+  it('validates 4-digit cab boarding OTP and advances route milestones safely', () => {
+    expect(verifyBoardingOtp('4821', '4821')).toBe(true);
+    expect(verifyBoardingOtp('9999', '4821')).toBe(false);
+    expect(verifyBoardingOtp('482', '4821')).toBe(false);
+    expect(verifyBoardingOtp('abcd', '4821')).toBe(false);
+
+    const step1 = advanceCommuteMilestone(INITIAL_COMPANY_CAB);
+    expect(step1.status).toBe('EN_ROUTE');
+    expect(step1.milestoneIndex).toBe(1);
+
+    const log = createCommuteHistoryEntry(step1, DEFAULT_EMERGENCY_CONTACT);
+    expect(log.vehicleNumber).toBe(INITIAL_COMPANY_CAB.vehicleNumber);
+    expect(log.notifiedContact).toContain(DEFAULT_EMERGENCY_CONTACT.name);
   });
 });
 

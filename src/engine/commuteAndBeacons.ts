@@ -33,6 +33,71 @@ export interface ActiveCommuteTrip {
   status: CommuteStatus;
   verifiedMarshalPhone: string;
   checkedInAtIso: string | null;
+  boardingOtp: string;
+  otpVerified: boolean;
+  milestoneIndex: number;
+}
+
+export interface EmergencyContact {
+  name: string;
+  relation: string;
+  phone: string;
+}
+
+export interface CommuteHistoryEntry {
+  id: string;
+  provider: ActiveCommuteTrip['provider'];
+  vehicleNumber: string;
+  driverName: string;
+  completedAtIso: string;
+  notifiedContact: string;
+}
+
+export const COMMUTE_MILESTONES = [
+  'Safe Cab Bay · Gate 2',
+  'ORR Bellandur Junction',
+  'Koramangala 80ft Rd',
+  'Home Drop Verified',
+] as const;
+
+export const DEFAULT_EMERGENCY_CONTACT: EmergencyContact = {
+  name: 'Ritu Gupta',
+  relation: 'Family',
+  phone: '+91-98765-43210',
+};
+
+export function verifyBoardingOtp(enteredOtp: string, expectedOtp: string): boolean {
+  const clean = enteredOtp.trim();
+  return /^\d{4}$/.test(clean) && clean === expectedOtp;
+}
+
+export function advanceCommuteMilestone(trip: ActiveCommuteTrip): ActiveCommuteTrip {
+  const maxIdx = COMMUTE_MILESTONES.length - 1;
+  const nextIdx = Math.min(maxIdx, trip.milestoneIndex + 1);
+  if (nextIdx >= maxIdx) {
+    return markTripReachedHome(trip);
+  }
+  return {
+    ...trip,
+    status: 'EN_ROUTE',
+    otpVerified: true,
+    milestoneIndex: nextIdx,
+    etaMinutes: Math.max(4, (maxIdx - nextIdx) * 8),
+  };
+}
+
+export function createCommuteHistoryEntry(
+  trip: ActiveCommuteTrip,
+  contact: EmergencyContact,
+): CommuteHistoryEntry {
+  return {
+    id: `trip-log-${Date.now()}`,
+    provider: trip.provider,
+    vehicleNumber: trip.vehicleNumber,
+    driverName: trip.driverName,
+    completedAtIso: new Date().toISOString(),
+    notifiedContact: `${contact.name} (${contact.relation})`,
+  };
 }
 
 /**
@@ -112,6 +177,8 @@ export function markTripReachedHome(trip: ActiveCommuteTrip): ActiveCommuteTrip 
     status: 'REACHED_HOME',
     etaMinutes: 0,
     liveShareUrl: null,
+    otpVerified: true,
+    milestoneIndex: COMMUTE_MILESTONES.length - 1,
     checkedInAtIso: new Date().toISOString(),
   };
 }
@@ -184,9 +251,12 @@ export const INITIAL_COMPANY_CAB: ActiveCommuteTrip = {
   driverName: 'Rajesh Gowda (Verified Partner)',
   vehicleNumber: 'KA-01-MJ-4821',
   pickupBay: 'Reception & Safe Cab Bay · Gate 2',
-  etaMinutes: 6,
+  etaMinutes: 24,
   liveShareUrl: 'https://track.floorpulse.example/cab/KA01MJ4821',
   status: 'BOARDING',
   verifiedMarshalPhone: '+91-80-4000-9911 (24x7 Security Desk)',
   checkedInAtIso: null,
+  boardingOtp: '4821',
+  otpVerified: false,
+  milestoneIndex: 0,
 };
