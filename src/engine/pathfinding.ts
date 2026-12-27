@@ -17,10 +17,54 @@ function manhattan(a: GridPoint, b: GridPoint): number {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 }
 
+export type WalkDirection = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
 export function isWalkable(grid: TileType[][], point: GridPoint): boolean {
   if (point.y < 0 || point.y >= grid.length) return false;
   if (point.x < 0 || point.x >= grid[0].length) return false;
   return grid[point.y][point.x] === 0;
+}
+
+/**
+ * Single-tile WASD / Arrow-key step with strict wall, glass, and furniture collision.
+ */
+export function stepWalkableMove(
+  grid: TileType[][],
+  current: GridPoint,
+  direction: WalkDirection,
+): GridPoint {
+  const delta: Record<WalkDirection, GridPoint> = {
+    UP: { x: 0, y: -1 },
+    DOWN: { x: 0, y: 1 },
+    LEFT: { x: -1, y: 0 },
+    RIGHT: { x: 1, y: 0 },
+  };
+  const next: GridPoint = {
+    x: current.x + delta[direction].x,
+    y: current.y + delta[direction].y,
+  };
+  return isWalkable(grid, next) ? next : current;
+}
+
+/**
+ * Maps a Culture Beacon's room location string onto a walkable Floor 4 tile
+ * so live Pantry Sweets, Coffee Gupshup, and Events render directly on the map.
+ */
+export function resolveBeaconCoords(location: string): GridPoint {
+  const loc = location.toLowerCase();
+  if (loc.includes('pantry') || loc.includes('sweet') || loc.includes('treat')) {
+    return { x: 16, y: 3 };
+  }
+  if (loc.includes('coffee') || loc.includes('chai') || loc.includes('lounge')) {
+    return { x: 5, y: 11 };
+  }
+  if (loc.includes('war room') || loc.includes('glass') || loc.includes('event')) {
+    return { x: 12, y: 3 };
+  }
+  if (loc.includes('cab') || loc.includes('reception')) {
+    return { x: 15, y: 11 };
+  }
+  return { x: 10, y: 7 };
 }
 
 /**

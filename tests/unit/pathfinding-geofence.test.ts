@@ -5,7 +5,12 @@ import {
   ELEVATOR_POINT,
   INITIAL_COLLEAGUES,
 } from '../../src/data/officeFloorplan';
-import { findShortestPath, isWalkable } from '../../src/engine/pathfinding';
+import {
+  findShortestPath,
+  isWalkable,
+  resolveBeaconCoords,
+  stepWalkableMove,
+} from '../../src/engine/pathfinding';
 import {
   DEFAULT_CAMPUS_PERIMETER,
   evaluateCampusGeofence,
@@ -64,6 +69,24 @@ describe('A* Corporate Floorplan Pathfinding Engine', () => {
       const fromLift = findShortestPath(grid, ELEVATOR_POINT, col.coords);
       expect(fromLift.path.length).toBeGreaterThan(1);
     }
+  });
+
+  it('enforces wall & desk collision during WASD / Arrow-key walking', () => {
+    // At (6,5) doorway, moving DOWN into corridor (6,6) succeeds
+    expect(stepWalkableMove(grid, { x: 6, y: 5 }, 'DOWN')).toEqual({ x: 6, y: 6 });
+    // Moving RIGHT from (6,5) hits the vertical glass divider at (7,5) -> stays at (6,5)
+    expect(stepWalkableMove(grid, { x: 6, y: 5 }, 'RIGHT')).toEqual({ x: 6, y: 5 });
+    // At (1,1) top-left corner, moving UP hits outer wall (1,0) -> stays at (1,1)
+    expect(stepWalkableMove(grid, { x: 1, y: 1 }, 'UP')).toEqual({ x: 1, y: 1 });
+  });
+
+  it('resolves Culture Beacon room locations onto strictly walkable map tiles', () => {
+    const pantry = resolveBeaconCoords('Pantry & Treats · Floor 4');
+    const coffee = resolveBeaconCoords('Coffee Gupshup Lounge');
+    const warRoom = resolveBeaconCoords('Glass War Room');
+    expect(isWalkable(grid, pantry)).toBe(true);
+    expect(isWalkable(grid, coffee)).toBe(true);
+    expect(isWalkable(grid, warRoom)).toBe(true);
   });
 });
 
