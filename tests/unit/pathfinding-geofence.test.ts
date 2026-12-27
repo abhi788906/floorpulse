@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { buildOfficeGrid, INITIAL_COLLEAGUES } from '../../src/data/officeFloorplan';
+import { findShortestPath, isWalkable } from '../../src/engine/pathfinding';
+import {
+  DEFAULT_CAMPUS_PERIMETER,
+  evaluateCampusGeofence,
+  haversineMeters,
+} from '../../src/engine/geofence';
+import { createInitialGeofence } from '../../src/services/amplifyClient';
+
+describe('A* Corporate Floorplan Pathfinding Engine', () => {
+  const grid = buildOfficeGrid();
+
+  it('routes cleanly from Cloud Sec Pod doorway to every colleague without crossing walls', () => {
+    const start = { x: 6, y: 5 };
+    expect(isWalkable(grid, start)).toBe(true);
+
+    for (const colleague of INITIAL_COLLEAGUES) {
+      const route = findShortestPath(grid, start, colleague.coords);
+      expect(route.path.length).toBeGreaterThan(1);
+      expect(route.steps).toBe(route.path.length - 1);
+      expect(route.distanceMeters).toBeGreaterThan(0);
+      expect(route.etaSeconds).toBeGreaterThanOrEqual(1);
+
+      // Verify every single tile along the computed route is strictly walkable (no wall-clipping)
+      for (const tile of route.path) {
+        expect(isWalkable(grid, tile)).toBe(true);
+      }
+
+      // Verify contiguous Manhattan steps (no diagonal teleporting)
+      for (let i = 1; i < route.path.length; i += 1) {
+        const dx = Math.abs(route.path[i].x - route.path[i - 1].x);
+        const dy = Math.abs(route.path[i].y - route.path[i - 1].y);
+        expect(dx + dy).toBe(1);
+      }
+    }
+  });
+
+  it('returns an empty route when target is a structural wall or out of bounds', () => {
+    const start = { x: 6, y: 5 };
+    expect(findShortestPath(grid, start, { x: 0, y: 0 }).path).toEqual([]);
+    expect(findShortestPath(grid, start, { x: 99, y: 99 }).path).toEqual([]);
+  });
+
+  it('returns zero-step route when start equals goal', () => {
+    const result = findShortestPath(grid, { x: 6, y: 5 }, { x: 6, y: 5 });
+    expect(result.steps).toBe(0);
+    expect(result.path).toEqual([{ x: 6, y: 5 }]);
+  });
+});
+
+describe('Haversine GPS & Office Wi-Fi Geofence Privacy Engine', () => {
+  it('computes zero distance for identical GPS coordinates', () => {
+    expect(
+      haversineMeters(DEFAULT_CAMPUS_PERIMETER.center, DEFAULT_CAMPUS_PERIMETER.center),
+    ).toBe(0);
+  });
+
+  it('keeps opt-in presence active when inside campus radius and on office Wi-Fi', () => {
+    const initial = createInitialGeofence();
+    const nearDesk = {
+      lat: DEFAULT_CAMPUS_PERIMETER.center.lat + 0.0003,
+      lng: DEFAULT_CAMPUS_PERIMETER.center.lng + 0.0002,
+    };
+    const res = evaluateCampusGeofence(initial, nearDesk, true);
+    expect(res.insidePerimeter).toBe(true);
+    expect(res.distanceMeters).toBeLessThanOrEqual(DEFAULT_CAMPUS_PERIMETER.radiusMeters);
+    expect(res.nextState.monitoringActive).toBe(true);
+    expect(res.nextState.deskCoords).not.toBeNull();
+  });
+
+  it('immediately auto-disconnects and wipes coordinates when outside campus radius', () => {
+    const initial = createInitialGeofence();
+    const atHome = {
+      lat: DEFAULT_CAMPUS_PERIMETER.center.lat + 0.01,
+      lng: DEFAULT_CAMPUS_PERIMETER.center.lng + 0.01,
+    };
+    const res = evaluateCampusGeofence(initial, atHome, true);
+    expect(res.insidePerimeter).toBe(false);
+    expect(res.distanceMeters).toBeGreaterThan(DEFAULT_CAMPUS_PERIMETER.radiusMeters);
+    expect(res.nextState.monitoringActive).toBe(false);
+    expect(res.nextState.deskCoords).toBeNull();
+  });
+
+  it('immediately auto-disconnects when office Wi-Fi disconnects even near campus', () => {
+    const initial = createInitialGeofence();
+    const res = evaluateCampusGeofence(initial, DEFAULT_CAMPUS_PERIMETER.center, false);
+    expect(res.insidePerimeter).toBe(false);
+    expect(res.nextState.monitoringActive).toBe(false);
+    expect(res.nextState.deskCoords).toBeNull();
+  });
+});
