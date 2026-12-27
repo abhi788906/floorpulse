@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Car, Check, Clock, MapPin, Plus, Users } from 'lucide-react';
 import {
-  INITIAL_CARPOOLS,
   releaseCarpoolSeat,
   reserveCarpoolSeat,
   type CarpoolRide,
@@ -9,8 +8,7 @@ import {
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 export const CarpoolBoard: React.FC = () => {
-  const { theme, session } = useFloorPulse();
-  const [rides, setRides] = useState<CarpoolRide[]>(INITIAL_CARPOOLS);
+  const { theme, session, carpools: rides, setCarpools: setRides } = useFloorPulse();
   const [showForm, setShowForm] = useState(false);
 
   const [corridor, setCorridor] = useState('');

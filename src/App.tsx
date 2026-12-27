@@ -1,14 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ArrowRight,
   Car,
+  Cloud,
+  Coffee,
   Compass,
   GitBranch,
+  MessageSquare,
   Moon,
+  Search,
   ShieldAlert,
   Sun,
+  User,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { FloorPulseProvider, useFloorPulse } from './state/FloorPulseStore';
 import { PrivacyGeofenceBar } from './components/PrivacyGeofenceBar';
@@ -20,13 +25,18 @@ import { PromotionMindmap } from './components/PromotionMindmap';
 import { TeamQuestsPanel } from './components/TeamQuestsPanel';
 import { SafetyShieldPanel } from './components/SafetyShieldModal';
 import { LiveAmplifyArchitecture } from './components/LiveAmplifyArchitecture';
+import { AuthAccountModal } from './components/AuthAccountModal';
+import { TeamChatPanel } from './components/TeamChatPanel';
+import { JiraIntegrationsHub } from './components/JiraIntegrationsHub';
+import { CommandPalette } from './components/CommandPalette';
 import type { WorkspaceTab } from './services/amplifyClient';
 
-const NAV_TABS: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
-  { id: 'map', label: 'Office Map', icon: <Compass className="h-4 w-4" /> },
-  { id: 'commute', label: 'Safe Commute', icon: <Car className="h-4 w-4" /> },
-  { id: 'mindmap', label: 'KPI Mindmap', icon: <GitBranch className="h-4 w-4" /> },
-  { id: 'safety', label: 'Safety Shield', icon: <ShieldAlert className="h-4 w-4" /> },
+const NAV_TABS: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
+  { id: 'map', label: 'Office Map', shortLabel: 'Map', icon: <Compass className="h-4 w-4" /> },
+  { id: 'workhub', label: 'Chat & Jira', shortLabel: 'Chat', icon: <MessageSquare className="h-4 w-4" /> },
+  { id: 'commute', label: 'Safe Commute', shortLabel: 'Cab', icon: <Car className="h-4 w-4" /> },
+  { id: 'mindmap', label: 'KPI Growth', shortLabel: 'KPIs', icon: <GitBranch className="h-4 w-4" /> },
+  { id: 'safety', label: 'Safety Shield', shortLabel: 'Safety', icon: <ShieldAlert className="h-4 w-4" /> },
 ];
 
 const Shell: React.FC = () => {
@@ -35,42 +45,62 @@ const Shell: React.FC = () => {
     toggleTheme,
     activeTab,
     setActiveTab,
+    session,
+    userFloor,
     geofence,
+    channels,
+    beacons,
     leaveOfficeGeofence,
     enterOfficeGeofence,
   } = useFloorPulse();
 
-  const scrollToMap = () => {
-    setActiveTab('map');
-    const el = document.getElementById('live-office-map');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [archModalOpen, setArchModalOpen] = useState(false);
+
+  const unreadCount = channels.reduce((sum, ch) => sum + ch.unread, 0);
+
+  // Global Cmd+K / Ctrl+K shortcut to open Quick Jump anywhere
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div className="min-h-screen w-full overflow-x-clip flex flex-col fp-starfield">
-      {/* Slim Top Navbar */}
+      {/* Clean, Customer-Obsessed Sticky Top Navigation */}
       <header
         className="sticky top-0 z-40 border-b backdrop-blur-xl"
         style={{
-          background: theme === 'dark' ? 'rgba(5, 8, 20, 0.88)' : 'rgba(255, 255, 255, 0.92)',
+          background: theme === 'dark' ? 'rgba(5, 8, 20, 0.90)' : 'rgba(255, 255, 255, 0.94)',
           borderColor: 'var(--fp-border)',
         }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('map')}
+            className="flex items-center gap-2.5 shrink-0"
+          >
             <div
               className="h-9 w-9 rounded-xl flex items-center justify-center font-display font-bold text-white text-sm border"
               style={{
-                background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                background: 'linear-gradient(135deg, #06b6d4, #0284c7)',
                 borderColor: 'rgba(255,255,255,0.2)',
               }}
             >
               FP
             </div>
             <div className="font-display font-bold text-lg tracking-tight">FloorPulse</div>
-          </div>
+          </button>
 
-          <nav aria-label="Primary workspace navigation" className="hidden md:flex items-center gap-6">
+          <nav aria-label="Primary workspace navigation" className="hidden md:flex items-center gap-5">
             {NAV_TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -78,25 +108,68 @@ const Shell: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className="fp-btn inline-flex items-center gap-2 text-sm font-medium py-1.5"
+                  className="fp-btn inline-flex items-center gap-1.5 text-sm font-medium py-1.5 relative"
                   style={{
                     color: active ? 'var(--fp-text)' : 'var(--fp-text-muted)',
                     borderBottom: active ? '2px solid var(--fp-cyan)' : '2px solid transparent',
                   }}
                 >
                   {tab.icon}
-                  {tab.label}
+                  <span>{tab.label}</span>
+                  {tab.id === 'workhub' && unreadCount > 0 && (
+                    <span className="h-4 min-w-[16px] px-1 rounded-full bg-cyan-400 text-[#050814] text-[10px] font-bold inline-flex items-center justify-center">
+                      {unreadCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            {/* Instant ⌘K Quick Jump */}
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open quick jump search"
+              className="fp-btn inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs"
+              style={{
+                background: 'var(--fp-surface)',
+                borderColor: 'var(--fp-border)',
+                color: 'var(--fp-text-muted)',
+              }}
+            >
+              <Search className="h-3.5 w-3.5 text-cyan-400" />
+              <span className="hidden lg:inline">Quick Jump</span>
+              <kbd className="hidden sm:inline font-mono text-[10px] opacity-75">&#8984;K</kbd>
+            </button>
+
+            {/* Profile & Home Floor */}
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              aria-label="Open workspace profile and account settings"
+              className="fp-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold"
+              style={{
+                background: 'var(--fp-surface)',
+                borderColor: 'var(--fp-border)',
+                color: 'var(--fp-text)',
+              }}
+            >
+              <User className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+              <span className="hidden sm:inline max-w-[90px] truncate">
+                {session.userName.split(' ')[0]}
+              </span>
+              <span className="font-mono text-[10px]" style={{ color: 'var(--fp-text-muted)' }}>
+                {userFloor}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle light and dark theme"
-              className="fp-btn h-9 w-9 rounded-full border flex items-center justify-center"
+              className="fp-btn h-9 w-9 rounded-full border flex items-center justify-center shrink-0"
               style={{ background: 'var(--fp-surface)', borderColor: 'var(--fp-border)' }}
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -105,93 +178,146 @@ const Shell: React.FC = () => {
             <button
               type="button"
               onClick={geofence.monitoringActive ? leaveOfficeGeofence : enterOfficeGeofence}
-              className="fp-btn fp-pill-cta inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-semibold shrink-0"
+              className="fp-btn fp-pill-cta hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold shrink-0"
             >
               {geofence.monitoringActive ? (
                 <>
                   <Wifi className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Office Wi-Fi &middot; Live</span>
-                  <span className="sm:hidden">Wi-Fi Live</span>
+                  <span>In Office</span>
                 </>
               ) : (
                 <>
                   <WifiOff className="h-3.5 w-3.5 shrink-0" />
-                  <span>Check In</span>
+                  <span>Off Campus</span>
                 </>
               )}
-              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </button>
           </div>
         </div>
 
-        {/* Live Privacy-First Geofence & Real GPS Control Strip */}
+        {/* Slim Privacy Geofence Control Strip */}
         <PrivacyGeofenceBar />
       </header>
 
-      <main id="main-workspace" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 lg:py-10 space-y-10">
+      <main
+        id="main-workspace"
+        className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12 space-y-8"
+      >
         {activeTab === 'map' && (
           <>
-            {/* Compact Editorial Hero Header */}
-            <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-              <div className="space-y-3 max-w-2xl">
-                <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-5xl leading-[1.08]">
-                  Make your office{' '}
-                  <span className="fp-gradient-word">connected</span>,{' '}
-                  <span className="fp-gradient-word">safe</span> &amp; energizing.
+            {/* Compact, Action-First Employee Workspace Strip (Zero Marketing Fluff!) */}
+            <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight">
+                  Welcome back,{' '}
+                  <span className="fp-gradient-word">{session.userName.split(' ')[0]}</span>
                 </h1>
-                <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
-                  Search colleagues by skill, route through Floor 4 with live A* pathfinding, and
-                  disconnect automatically the second you leave office Wi-Fi.
+                <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--fp-text-muted)' }}>
+                  Find teammates across Floors 1, 4 &amp; 5, grab coffee, or jump straight to your
+                  chats &amp; cab.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              {/* 1-Click Everyday Task Shortcuts */}
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={scrollToMap}
-                  className="fp-btn px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center gap-2"
+                  onClick={() => setActiveTab('workhub')}
+                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5"
                   style={{
-                    background: theme === 'dark' ? '#ffffff' : '#090d16',
-                    color: theme === 'dark' ? '#050814' : '#ffffff',
+                    background: 'var(--fp-surface)',
+                    borderColor: 'var(--fp-border)',
+                    color: 'var(--fp-text)',
                   }}
                 >
-                  Jump to Floor 4 Map
-                  <ArrowRight className="h-4 w-4" />
+                  <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
+                  Team Chat {unreadCount > 0 ? `(${unreadCount})` : ''}
                 </button>
+
                 <button
                   type="button"
-                  onClick={() => setActiveTab('safety')}
-                  className="fp-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border inline-flex items-center gap-2"
-                  style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
+                  onClick={() => setActiveTab('commute')}
+                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5"
+                  style={{
+                    background: 'var(--fp-surface)',
+                    borderColor: 'var(--fp-border)',
+                    color: 'var(--fp-text)',
+                  }}
                 >
-                  <ShieldAlert className="h-4 w-4" style={{ color: 'var(--fp-cyan)' }} />
-                  Confidential Safety Shield
+                  <Car className="h-3.5 w-3.5 text-emerald-400" />
+                  My Cab &amp; Carpool
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById('culture-beacons');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5"
+                  style={{
+                    background: 'var(--fp-surface)',
+                    borderColor: 'var(--fp-border)',
+                    color: 'var(--fp-text)',
+                  }}
+                >
+                  <Coffee className="h-3.5 w-3.5 text-amber-400" />
+                  Coffee &amp; Sweets ({beacons.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setArchModalOpen(true)}
+                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-mono border inline-flex items-center gap-1.5"
+                  style={{
+                    background: 'var(--fp-surface)',
+                    borderColor: 'rgba(34, 211, 238, 0.35)',
+                    color: 'var(--fp-cyan)',
+                  }}
+                >
+                  <Cloud className="h-3.5 w-3.5" />
+                  AWS Architecture
                 </button>
               </div>
             </section>
 
-            {/* Full Interactive Top-Down Office Game Map */}
+            {/* Primary Focus: Multi-Floor Interactive Office Map */}
             <div id="live-office-map">
               <OfficeMapCanvas />
             </div>
 
-            {/* Live Culture Beacons (Coffee Gupshup, Pantry Sweets, Office Events) */}
-            <CultureBeaconStrip />
-
-            {/* Live Simulated AWS Amplify Zero-Trust Architecture Console */}
-            <LiveAmplifyArchitecture />
+            {/* Live Culture Beacons */}
+            <div id="culture-beacons">
+              <CultureBeaconStrip />
+            </div>
           </>
+        )}
+
+        {activeTab === 'workhub' && (
+          <div className="space-y-8">
+            <div className="space-y-1.5">
+              <h1 className="font-display font-bold text-2xl sm:text-3xl">
+                Encrypted <span className="fp-gradient-word">Team Chat</span>, Jira &amp; Apps
+              </h1>
+              <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
+                End-to-end encrypted DMs &amp; team channels with GIFs, Slack/Teams bridges, live
+                Jira sprint tickets, and one-click app integrations.
+              </p>
+            </div>
+            <TeamChatPanel />
+            <JiraIntegrationsHub />
+          </div>
         )}
 
         {activeTab === 'commute' && (
           <div className="space-y-8">
-            <div className="space-y-2">
-              <h1 className="font-display font-bold text-3xl sm:text-4xl">
-                Safe Commute <span className="fp-gradient-word">Home</span> &amp; Carpool Hub
+            <div className="space-y-1.5">
+              <h1 className="font-display font-bold text-2xl sm:text-3xl">
+                Safe Commute <span className="fp-gradient-word">Home</span> &amp; Carpools
               </h1>
-              <p className="text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
-                Verify your assigned company cab, attach personal Uber/Ola live tracking links, check
-                in when you reach home safely, or share a verified colleague carpool corridor.
+              <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
+                Check your assigned company cab, monitor personal Uber/Ola rides, confirm safe
+                arrival home, or reserve a colleague carpool seat.
               </p>
             </div>
             <SafeCommuteDrawer />
@@ -201,13 +327,13 @@ const Shell: React.FC = () => {
 
         {activeTab === 'mindmap' && (
           <div className="space-y-8">
-            <div className="space-y-2">
-              <h1 className="font-display font-bold text-3xl sm:text-4xl">
+            <div className="space-y-1.5">
+              <h1 className="font-display font-bold text-2xl sm:text-3xl">
                 KPI Quests &amp; <span className="fp-gradient-word">Promotion Mindmap</span>
               </h1>
-              <p className="text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
-                Align manager goals visually, track clear promotion milestones, celebrate team
-                wins, and protect sustainable focus with the anti-burnout guard.
+              <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
+                See exactly what earns your next promotion, celebrate team wins, and protect
+                sustainable work-life rhythm.
               </p>
             </div>
             <PromotionMindmap />
@@ -217,19 +343,91 @@ const Shell: React.FC = () => {
 
         {activeTab === 'safety' && (
           <div className="space-y-8">
-            <div className="space-y-2">
-              <h1 className="font-display font-bold text-3xl sm:text-4xl">
+            <div className="space-y-1.5">
+              <h1 className="font-display font-bold text-2xl sm:text-3xl">
                 Confidential <span className="fp-gradient-word">Safety Shield</span>
               </h1>
-              <p className="text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
-                Every employee deserves a respectful, harassment-free, and safe workplace. Report
-                concerns anonymously with strict owner-scoped privacy on AWS Amplify.
+              <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
+                Report workplace harassment, unsafe commutes, or burnout pressure anonymously with
+                strict owner-scoped privacy.
               </p>
             </div>
             <SafetyShieldPanel />
           </div>
         )}
       </main>
+
+      {/* Sticky Mobile Bottom Tab Bar (< md) */}
+      <nav
+        aria-label="Mobile workspace navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-xl px-1.5 py-2 grid grid-cols-5 gap-1"
+        style={{
+          background: theme === 'dark' ? 'rgba(5, 8, 20, 0.95)' : 'rgba(255, 255, 255, 0.97)',
+          borderColor: 'var(--fp-border)',
+        }}
+      >
+        {NAV_TABS.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={`mob-${tab.id}`}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className="fp-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[10px] font-semibold relative"
+              style={{
+                background: active ? 'var(--fp-accent-soft)' : 'transparent',
+                color: active ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+              }}
+            >
+              {tab.icon}
+              <span className="truncate">{tab.shortLabel}</span>
+              {tab.id === 'workhub' && unreadCount > 0 && (
+                <span className="absolute top-1 right-2 h-2 w-2 rounded-full bg-cyan-400" />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Dedicated AWS Amplify Architecture & DevSecOps Drills Modal (Cleanly separated from daily employee view!) */}
+      {archModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto"
+          style={{ background: 'rgba(5, 8, 20, 0.82)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Live AWS Amplify Architecture and DevSecOps Console"
+          onClick={() => setArchModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-5xl my-auto relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-end mb-2">
+              <button
+                type="button"
+                onClick={() => setArchModalOpen(false)}
+                className="fp-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border"
+                style={{
+                  background: 'var(--fp-surface)',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              >
+                <X className="h-3.5 w-3.5" /> Close Architecture View
+              </button>
+            </div>
+            <LiveAmplifyArchitecture />
+          </div>
+        </div>
+      )}
+
+      <AuthAccountModal open={accountOpen} onClose={() => setAccountOpen(false)} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onOpenArchitecture={() => setArchModalOpen(true)}
+      />
     </div>
   );
 };
