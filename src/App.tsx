@@ -13,6 +13,9 @@ import {
 import { FloorPulseProvider, useFloorPulse } from './state/FloorPulseStore';
 import { PrivacyGeofenceBar } from './components/PrivacyGeofenceBar';
 import { OfficeMapCanvas } from './components/OfficeMapCanvas';
+import { CultureBeaconStrip } from './components/CultureBeaconModal';
+import { SafeCommuteDrawer } from './components/SafeCommuteDrawer';
+import { CarpoolBoard } from './components/CarpoolBoard';
 import type { WorkspaceTab } from './services/amplifyClient';
 
 const NAV_TABS: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
@@ -167,19 +170,35 @@ const Shell: React.FC = () => {
             <div id="live-office-map">
               <OfficeMapCanvas />
             </div>
+
+            {/* Live Culture Beacons (Coffee Gupshup, Pantry Sweets, Office Events) */}
+            <CultureBeaconStrip />
           </>
         )}
 
-        {activeTab !== 'map' && (
+        {activeTab === 'commute' && (
+          <div className="space-y-8">
+            <div className="space-y-2">
+              <h1 className="font-display font-bold text-3xl sm:text-4xl">
+                Safe Commute <span className="fp-gradient-word">Home</span> &amp; Carpool Hub
+              </h1>
+              <p className="text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
+                Verify your assigned company cab, attach personal Uber/Ola live tracking links, check
+                in when you reach home safely, or share a verified colleague carpool corridor.
+              </p>
+            </div>
+            <SafeCommuteDrawer />
+            <CarpoolBoard />
+          </div>
+        )}
+
+        {(activeTab === 'mindmap' || activeTab === 'safety') && (
           <section className="fp-card p-8 text-center max-w-2xl mx-auto space-y-4">
             <h2 className="font-display font-bold text-2xl">
-              {activeTab === 'commute' && 'Safe Commute Home & Carpool Hub (Wave 3)'}
               {activeTab === 'mindmap' && 'Manager KPI Quests & Promotion Mindmap (Wave 4)'}
               {activeTab === 'safety' && 'Confidential Workplace Safety & Harassment Shield (Wave 4)'}
             </h2>
             <p className="text-sm leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
-              {activeTab === 'commute' &&
-                'Company cab driver verification, external Uber/Ola live ride monitor, Reached Home check-in, SOS, and office carpool corridors arrive in Wave 3.'}
               {activeTab === 'mindmap' &&
                 'Interactive promotion readiness mindmap, team goals, and anti-burnout workload guard arrive in Wave 4.'}
               {activeTab === 'safety' &&
