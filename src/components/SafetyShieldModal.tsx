@@ -1,0 +1,223 @@
+import React, { useState } from 'react';
+import { CheckCircle2, EyeOff, Lock, PhoneCall, ShieldAlert, ShieldCheck } from 'lucide-react';
+import {
+  createSafetyReport,
+  type SafetyCategory,
+  type SafetyReportReceipt,
+} from '../engine/mindmapAndSafety';
+import { useFloorPulse } from '../state/FloorPulseStore';
+
+const CATEGORIES: Array<{ id: SafetyCategory; label: string; desc: string }> = [
+  {
+    id: 'HARASSMENT_OR_DISRESPECT',
+    label: 'Harassment / Workplace Disrespect',
+    desc: 'Direct confidential routing to Ethics & POSH Committee.',
+  },
+  {
+    id: 'UNSAFE_COMMUTE',
+    label: 'Unsafe Cab / Commute Incident',
+    desc: 'Immediate escalation to 24x7 Transport & Campus Security.',
+  },
+  {
+    id: 'BURNOUT_OR_COERCION',
+    label: 'Unfair Workload / Off-Hours Coercion',
+    desc: 'Protected HR & People Ops review with zero retaliation.',
+  },
+  {
+    id: 'FACILITY_SAFETY',
+    label: 'Office Facility / Physical Hazard',
+    desc: 'Rapid response to Floor 4 Facilities & Safety Marshal.',
+  },
+];
+
+export const SafetyShieldPanel: React.FC = () => {
+  const { theme, session } = useFloorPulse();
+  const [category, setCategory] = useState<SafetyCategory>('HARASSMENT_OR_DISRESPECT');
+  const [anonymous, setAnonymous] = useState(true);
+  const [summary, setSummary] = useState('');
+  const [receipt, setReceipt] = useState<SafetyReportReceipt | null>(null);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!summary.trim()) return;
+    const created = createSafetyReport({
+      category,
+      summary,
+      anonymous,
+      reporterName: session.userName,
+    });
+    setReceipt(created);
+    setSummary('');
+  };
+
+  const isDark = theme === 'dark';
+
+  return (
+    <div className="grid lg:grid-cols-12 gap-6 items-start">
+      {/* Left: Confidential Reporting Form */}
+      <div className="lg:col-span-7 min-w-0 fp-card p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl flex items-center justify-center bg-cyan-500/15 border border-cyan-500/35">
+              <ShieldAlert className="h-5 w-5 text-cyan-400" />
+            </div>
+            <div>
+              <h2 className="font-display font-bold text-lg">
+                Confidential Workplace Safety &amp; Harassment Shield
+              </h2>
+              <p className="text-xs" style={{ color: 'var(--fp-text-muted)' }}>
+                Anonymous by default &middot; Owner-scoped Amplify privacy (<code className="font-mono">allow.owner()</code>)
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {receipt ? (
+          <div className="p-5 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 space-y-3">
+            <div className="flex items-center gap-2 text-emerald-400 font-display font-bold text-base">
+              <CheckCircle2 className="h-5 w-5" />
+              Confidential Report Logged Securely
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <span style={{ color: 'var(--fp-text-muted)' }}>Case Receipt ID:</span>{' '}
+                <strong className="font-mono">{receipt.caseId}</strong>
+              </div>
+              <div>
+                <span style={{ color: 'var(--fp-text-muted)' }}>Reporter Identity:</span>{' '}
+                <strong>{receipt.reporterLabel}</strong>
+              </div>
+            </div>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
+              Your report is isolated under strict owner-scoped access controls and routed directly
+              to the independent Safety &amp; Ethics desk. Zero managers on your floor can view it.
+            </p>
+            <button
+              type="button"
+              onClick={() => setReceipt(null)}
+              className="fp-btn px-4 py-2 rounded-xl text-xs font-semibold border"
+              style={{ borderColor: 'var(--fp-border)' }}
+            >
+              Submit Another Confidential Note
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              {CATEGORIES.map((cat) => {
+                const active = category === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategory(cat.id)}
+                    className="fp-btn text-left p-3.5 rounded-xl border space-y-1"
+                    style={{
+                      background: active ? 'var(--fp-accent-soft)' : 'transparent',
+                      borderColor: active ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                    }}
+                  >
+                    <div className="text-xs font-bold">{cat.label}</div>
+                    <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                      {cat.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Anonymous-by-default toggle */}
+            <label
+              className="flex items-center justify-between gap-3 p-3.5 rounded-xl border cursor-pointer"
+              style={{
+                background: isDark ? 'rgba(5, 8, 20, 0.65)' : '#f8fafc',
+                borderColor: 'var(--fp-border)',
+              }}
+            >
+              <div className="flex items-center gap-2.5">
+                <EyeOff className="h-4 w-4 text-cyan-400 shrink-0" />
+                <div>
+                  <div className="text-xs font-semibold">Submit Anonymously (Recommended)</div>
+                  <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                    Strips your name &amp; desk ID before saving — only you see your case receipt.
+                  </div>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={anonymous}
+                onChange={(e) => setAnonymous(e.target.checked)}
+                className="h-4 w-4 accent-cyan-400"
+              />
+            </label>
+
+            <div className="space-y-1.5">
+              <label htmlFor="safety-summary" className="text-xs font-semibold">
+                What happened? (Date, zone, or details you feel safe sharing)
+              </label>
+              <textarea
+                id="safety-summary"
+                rows={4}
+                required
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                placeholder="Describe the incident or concern confidentially..."
+                className="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="fp-btn fp-pill-cta w-full py-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
+            >
+              <Lock className="h-4 w-4" />
+              Encrypt &amp; Submit Confidentially
+            </button>
+          </form>
+        )}
+      </div>
+
+      {/* Right: Zero-Trust Privacy Architecture & 24x7 Helplines */}
+      <div className="lg:col-span-5 min-w-0 space-y-4">
+        <div className="fp-card p-5 space-y-3">
+          <div className="flex items-center gap-2 font-display font-bold text-base">
+            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            How FloorPulse Protects Reporters
+          </div>
+          <ul className="space-y-2 text-xs leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
+            <li>
+              &bull; <strong style={{ color: 'var(--fp-text)' }}>Owner-Scoped Amplify Auth:</strong>{' '}
+              <code>SafetyReport</code> records enforce <code>allow.owner()</code> in AWS AppSync
+              &amp; DynamoDB — peers and floor managers cannot query them.
+            </li>
+            <li>
+              &bull; <strong style={{ color: 'var(--fp-text)' }}>Zero Retaliation Audit Trail:</strong>{' '}
+              Case IDs let you track resolution without revealing your identity.
+            </li>
+            <li>
+              &bull; <strong style={{ color: 'var(--fp-text)' }}>Zero Off-Campus Tracking:</strong>{' '}
+              Filing a report never activates GPS or Wi-Fi presence tracking.
+            </li>
+          </ul>
+        </div>
+
+        <div className="fp-card p-5 space-y-2.5">
+          <div className="flex items-center gap-2 font-display font-bold text-sm">
+            <PhoneCall className="h-4 w-4 text-cyan-400" />
+            Immediate 24x7 Escalation Contacts
+          </div>
+          <div className="text-xs space-y-1.5 font-mono" style={{ color: 'var(--fp-text-muted)' }}>
+            <div>Ethics &amp; POSH Desk: +91-80-4000-9922</div>
+            <div>Campus Security &amp; Cab Marshal: +91-80-4000-9911</div>
+            <div>Employee Assistance &amp; Counseling: 1800-102-SAFE</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -16,6 +16,9 @@ import { OfficeMapCanvas } from './components/OfficeMapCanvas';
 import { CultureBeaconStrip } from './components/CultureBeaconModal';
 import { SafeCommuteDrawer } from './components/SafeCommuteDrawer';
 import { CarpoolBoard } from './components/CarpoolBoard';
+import { PromotionMindmap } from './components/PromotionMindmap';
+import { TeamQuestsPanel } from './components/TeamQuestsPanel';
+import { SafetyShieldPanel } from './components/SafetyShieldModal';
 import type { WorkspaceTab } from './services/amplifyClient';
 
 const NAV_TABS: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
@@ -192,26 +195,35 @@ const Shell: React.FC = () => {
           </div>
         )}
 
-        {(activeTab === 'mindmap' || activeTab === 'safety') && (
-          <section className="fp-card p-8 text-center max-w-2xl mx-auto space-y-4">
-            <h2 className="font-display font-bold text-2xl">
-              {activeTab === 'mindmap' && 'Manager KPI Quests & Promotion Mindmap (Wave 4)'}
-              {activeTab === 'safety' && 'Confidential Workplace Safety & Harassment Shield (Wave 4)'}
-            </h2>
-            <p className="text-sm leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
-              {activeTab === 'mindmap' &&
-                'Interactive promotion readiness mindmap, team goals, and anti-burnout workload guard arrive in Wave 4.'}
-              {activeTab === 'safety' &&
-                'Anonymous-by-default confidential incident reporting with owner-scoped Amplify privacy arrives in Wave 4.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setActiveTab('map')}
-              className="fp-btn fp-pill-cta px-5 py-2.5 rounded-full text-xs font-semibold"
-            >
-              Return to Live Office Map
-            </button>
-          </section>
+        {activeTab === 'mindmap' && (
+          <div className="space-y-8">
+            <div className="space-y-2">
+              <h1 className="font-display font-bold text-3xl sm:text-4xl">
+                KPI Quests &amp; <span className="fp-gradient-word">Promotion Mindmap</span>
+              </h1>
+              <p className="text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
+                Align manager goals visually, track clear promotion milestones, celebrate team
+                wins, and protect sustainable focus with the anti-burnout guard.
+              </p>
+            </div>
+            <PromotionMindmap />
+            <TeamQuestsPanel />
+          </div>
+        )}
+
+        {activeTab === 'safety' && (
+          <div className="space-y-8">
+            <div className="space-y-2">
+              <h1 className="font-display font-bold text-3xl sm:text-4xl">
+                Confidential <span className="fp-gradient-word">Safety Shield</span>
+              </h1>
+              <p className="text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
+                Every employee deserves a respectful, harassment-free, and safe workplace. Report
+                concerns anonymously with strict owner-scoped privacy on AWS Amplify.
+              </p>
+            </div>
+            <SafetyShieldPanel />
+          </div>
         )}
       </main>
     </div>
