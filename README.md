@@ -1,78 +1,48 @@
-# FloorPulse — Privacy-First Corporate Office OS on AWS Amplify
+# FloorPulse — Privacy-First Workplace Coordination on AWS Amplify & Serverless
+
+> *"Your employer should know whether the office is safe and energized — they shouldn't need to know where you are every minute to prove it."*
 
 > **Live Production App (AWS Amplify Free Tier):** https://main.dofwsur3zv69d.amplifyapp.com  
+> **Live Serverless API Health:** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/health  
+> **Live Auth Enforcement Proof (returns `HTTP 401`):** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/safety  
 > **Hackathon Track:** AWS Builder Center — *Amplify Your Ideas* (`#workplace-efficiency`)  
 > **Architecture Diagram:** [docs/floorpulse-amplify-architecture.drawio](./docs/floorpulse-amplify-architecture.drawio)
 
-**FloorPulse** transforms hybrid corporate campuses into connected, safe, and energizing workplaces—without surveillance or burnout. Built with React, TypeScript, Tailwind CSS, **Amazon Cognito** (SRP-only Sign-Up, 6-Digit Email Verification & Sign-In), **AWS Amplify Hosting** (zero-key standalone Terraform deployment in `ap-south-1`), and **AWS Amplify Gen 2** (`defineAuth` + `defineData` with owner-scoped privacy).
+**FloorPulse** answers a hard engineering and ethical question: **can we build a hybrid workplace coordination platform where employees find colleagues, coordinate safe late-shift commutes, and report safety concerns — without turning the office into a surveillance system?**
 
 ---
 
-## Quantified Workplace Impact
+## Workplace Anti-Surveillance Charter (Enforced in Code)
 
-| Workplace Friction | Before FloorPulse | With FloorPulse |
+1. **Opt-In Presence, Zero Background GPS:** Browsers cannot read Wi-Fi SSIDs directly, so FloorPulse combines client-side 180m Haversine GPS checks with an explicit employee-controlled office session toggle, `DELETE /presence` server-side wipe, and a **2-hour DynamoDB TTL**.
+2. **No Individual Productivity Scoring:** Team Leads view *aggregated* pod wellness indicators only; career mindmap milestones are **employee-controlled** and never used for automated promotion decisions.
+3. **Owner + Cognito `EthicsDesk` Group Isolation:** Unauthenticated requests to `/safety` are rejected at the AWS API Gateway edge with **`HTTP 401`**. Employees can read only their own `SAFETY#<sub from JWT>` receipts; only verified members of the Cognito `EthicsDesk` group can triage anonymized `SAFETY_DESK` cases (`reporterIdentity: ANONYMOUS_STRIPPED`).
+4. **Zero Sensitive Plaintext in `localStorage`:** Unit-tested `sanitizeStateForLocalStorage()` strips chat plaintext, confidential safety reports, and live ride-share URLs before any browser storage write.
+5. **Auditable Access & Rate Limiting:** API Gateway logs every request to CloudWatch (365-day retention) with edge throttling (`25 req/s`, burst `50`) and X-Ray active tracing on Lambda.
+
+---
+
+## Live AWS Serverless Architecture vs. Guest Sandbox
+
+| Layer | Status | Implementation |
 |---|---|---|
-| Finding the right domain owner on campus | 10–20 min hunting across Slack channels | **< 3 seconds** via skill search + cross-floor A\* lift routing |
-| Off-campus employee location exposure | Always-on mobile GPS background logging | **0 bytes persisted** (`deskCoords` wiped to `null` outside 180m geofence) |
-| Late-shift cab boarding & arrival safety | Unverified rides scattered across apps | **4-digit Cab OTP + HTTPS-only ride monitor + 1-click Home Check-In** |
-| Sensitive workplace safety reporting | Identity-coupled forms with peer visibility | **Anonymous by default** (`FP-SAFE-XXXX`) + `allow.owner()` isolation |
-| Monthly idle AWS cloud infrastructure cost | Always-on EC2/NAT/RDS stack | **`$0.00/month`** (Amplify Free Tier + Cognito 50k MAU Free Tier) |
+| **Web Hosting & Edge Security** | **Live on AWS** | Standalone Terraform `aws_amplify_app` (`dofwsur3zv69d`, `ap-south-1`) with HSTS, `X-Frame-Options: DENY`, strict `object-src 'none'` CSP, and **0 GitHub deploy keys**. |
+| **Authentication & RBAC** | **Live on AWS** | Amazon Cognito User Pool (`ap-south-1_U4ucPSeHH`), SRP-only SPA client (`ALLOW_USER_SRP_AUTH`, `prevent_user_existence_errors = ENABLED`), 6-digit email verification, and `EthicsDesk` RBAC group. |
+| **Serverless API & Auth Edge** | **Live on AWS** | Amazon API Gateway HTTP API (`uppdda2zj2.execute-api.ap-south-1.amazonaws.com`) with native Cognito JWT Authorizer + zero-dependency Node.js 20 Lambda (`backend/lambda/index.mjs`). |
+| **Serverless Persistence** | **Live on AWS** | Amazon DynamoDB On-Demand (`floorpulse-prod-workspace`, `PAY_PER_REQUEST`, SSE encrypted, PITR enabled, automatic TTL expiry on beacons/presence/commute). |
+| **Client-Side Payload Encryption** | **Live in Browser** | Web Crypto `AES-256-GCM` per-session payload encryption (server `POST /chat` accepts `iv` + `ciphertext` only; multi-device key exchange is a roadmap item). |
+| **Directory & App Connectors** | **Sandbox Preview** | Pre-populated sample campus directory and clearly labeled **Demo Connectors** for Slack, Microsoft Teams, Jira, and GitHub so reviewers can test flows immediately. |
 
 ---
 
-## Core Product Modules
+## Core Modules
 
-1. **Multi-Floor Interactive Corporate Campus Map & A\* Pathfinding** (`src/components/OfficeMapCanvas.tsx`, `src/engine/pathfinding.ts`, `src/data/officeFloorplan.ts`)
-   - Playable **3-floor campus** (`Floor 1 · Lobby & Security`, `Floor 4 · Engineering & Ops`, `Floor 5 · Executive & Wellness`) connected by an interactive **`LIFT F1-F5`** East Elevator Core.
-   - Smooth step-by-step animated walking (`135ms/tile`), **WASD / Arrow-key keyboard movement** with wall collision, cross-floor auto-walk via the lift, live self-status aura bar, and map-pinned Culture Beacons.
-   - Search colleagues by skill (`IAM`, `React`, `Payroll`, `Sweets`, `Carpool`), compute a live **A\* Manhattan-heuristic shortest path** with distance (`m`) and ETA (`s`), and automatically respect `Deep Focus` with async-only pings.
-
-2. **Hard Privacy-First Office Wi-Fi & 180m GPS Geofence Auto-Wipe** (`src/engine/geofence.ts`, `src/components/PrivacyGeofenceBar.tsx`)
-   - Haversine 180m campus perimeter verification + browser Geolocation check.
-   - **Hard Privacy Invariant (Unit-Tested):** Leaving office Wi-Fi or stepping outside the 180m campus perimeter immediately halts monitoring and wipes `deskCoords` to `null`—even across browser reloads or tampered local storage.
-
-3. **Real Amazon Cognito Authentication + Zero-Signup Guest Sandbox** (`terraform/cognito.tf`, `src/services/cognitoAuth.ts`, `src/components/AuthAccountModal.tsx`)
-   - Live **Amazon Cognito User Pool** + **SRP-only SPA App Client** (`ALLOW_USER_SRP_AUTH`, `prevent_user_existence_errors = "ENABLED"`, `enable_token_revocation = true`, strong 8+ char password policy).
-   - Full **Sign Up → 6-Digit Email Verification → Sign In → Sign Out** flow via `aws-amplify/auth`, paired with a 1-click **Guest Sandbox** so reviewers can explore immediately.
-
-4. **WhatsApp-Style Web Crypto `AES-256-GCM` E2EE Team Chat & Jira Sprint Hub** (`src/engine/chatCrypto.ts`, `src/components/TeamChatPanel.tsx`, `src/components/JiraIntegrationsHub.tsx`)
-   - Directional message bubbles, blue `✓✓` read receipts, quote-reply, live DM typing indicator, strict **1-emoji-per-user-per-message** reactions, GIFs, and real Web Crypto `AES-256-GCM` payload encryption.
-   - Integrated **Jira Sprint Ticket Monitor** and day-to-day app integration hub (Slack, Microsoft Teams, Jira, Calendar) + global **`⌘K` Quick Jump** command palette.
-
-5. **Safe Commute Home & Verified Office Carpool Corridors** (`src/components/SafeCommuteDrawer.tsx`, `src/components/CarpoolBoard.tsx`)
-   - Assigned company cab verification with **4-digit Boarding OTP**, 4-checkpoint live route stepper, persistent Trusted Emergency Contact vault, Safe-Arrival Commute History Log, and **strict `https://`-only** Uber/Ola/Rapido link validation (blocks `javascript:` / `http:` XSS).
-   - 1-click **`I've Reached Home Safely`** check-in (wipes active tracking URL), **1-Click Safety SOS**, and verified colleague carpool seat reservations.
-
-6. **Interactive Promotion Mindmap, Team Quests, Anti-Burnout Guard & Multi-Persona RBAC** (`src/components/PromotionMindmap.tsx`, `src/components/TeamQuestsPanel.tsx`, `src/components/SafetyShieldModal.tsx`)
-   - 4-branch interactive SVG career mindmap (`Architecture`, `DevSecOps`, `Mentorship`, `Efficiency`) with live weighted promotion readiness % and manager KPI assignment.
-   - **Multi-Persona RBAC (`Employee` · `Team Lead` · `Ethics & Safety Desk`):** Team Leads publish quests and view *aggregated* pod wellness (zero individual surveillance); peer kudos enforce strict **1-kudos-per-user** guards; Ethics Desk transitions anonymized `FP-SAFE-XXXX` cases through `RECEIVED → INVESTIGATING → RESOLVED`.
-
-7. **Live Interactive AWS Amplify Architecture & Security Drill Console** (`src/components/LiveAmplifyArchitecture.tsx`)
-   - Clickable 6-node serverless architecture inspector with live drills (**`Drill: Off-Campus Wipe`** and **`Drill: Unauthorized Read`**) proving privacy and `allow.owner()` isolation in real time.
-
----
-
-## Demonstrable Data-Privacy Matrix
-
-| Data Field | Collected When | Storage / Protection | Auto-Wiped / Isolated When |
-|---|---|---|---|
-| `deskCoords` (Floor tile X/Y) | Inside 180m campus + Office Wi-Fi | Ephemeral client state | **Instantly wiped to `null`** on leaving campus/Wi-Fi or reload |
-| Live Uber/Ola tracking URL | Employee opts in during evening commute | Owner-scoped (`allow.owner()`) + `https://` validated | **Instantly wiped** on clicking `I've Reached Home Safely` |
-| Team Chat messages | User sends DM or pod message | Browser-native Web Crypto `AES-256-GCM` | Client-side ciphertext only |
-| Safety & Harassment reports | Employee submits Safety Shield report | Anonymous by default (`FP-SAFE-XXXX`) + `allow.owner()` | Reporter identity stripped before logging; never readable by peers/managers |
-| Auth credentials | User signs up / signs in | Amazon Cognito SRP (`ALLOW_USER_SRP_AUTH`) | Password never sent in plaintext; token revocation enabled |
-
----
-
-## AWS Amplify & Zero-Key DevSecOps Architecture
-
-Open [docs/floorpulse-amplify-architecture.drawio](./docs/floorpulse-amplify-architecture.drawio) in [diagrams.net](https://app.diagrams.net/) or draw.io Desktop.
-
-- **AWS Amplify Hosting (`terraform/main.tf`):** Standalone `aws_amplify_app` + `aws_amplify_branch` in `ap-south-1` with strict edge security headers (`Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) and `object-src 'none'` CSP.
-- **Amazon Cognito (`terraform/cognito.tf`):** Managed User Pool + SRP-only public SPA client provisioned via Terraform and injected at build time (`VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_USER_POOL_CLIENT_ID`).
-- **AWS Amplify Gen 2 (`amplify/`):** `amplify/auth/resource.ts` + `amplify/data/resource.ts` defining owner-scoped isolation on `SafetyReport` and `CommuteTrip`.
-- **Zero GitHub Deploy Keys / Zero Webhooks:** Local DevSecOps pipeline (`scripts/devsecops_deploy.sh`) runs all tests & security gates, applies Terraform, builds the Cognito-wired production bundle, uploads `dist.zip` directly via `aws amplify create-deployment` + `start-deployment`, and verifies live `HTTP/2 200` + edge security headers.
-- **Pre- & Post-Merge GitHub Actions CI (`.github/workflows/devsecops.yml`):** Enforces **Checkov** (Terraform IaC), **Semgrep** (SAST & OWASP), **Trivy** (vulnerabilities, IaC & secrets), **Vitest** (`36/36` unit tests + `npm audit --omit=dev --audit-level=high`), and edge header/Terraform validation on every PR and push to `main`.
+1. **Product Homepage (`HomeLandingPage.tsx`):** Introduces FloorPulse's privacy charter, live `ap-south-1` status, prominent **Sign Up / Sign In (Cognito)** vs. **Explore 3-Floor Office Map** CTAs, and transparent Live AWS vs. Sandbox breakdown.
+2. **Playable 3-Floor Campus Map & Cross-Floor A\* Lift Routing (`OfficeMapCanvas.tsx`, `pathfinding.ts`):** Floors 1, 4 & 5 connected by an interactive `LIFT F1-F5` core, WASD/Arrow-key and click-to-walk animation, skill search, and `Deep Focus` async-only protection.
+3. **Opt-In Geofence Auto-Wipe (`geofence.ts`, `PrivacyGeofenceBar.tsx`):** Haversine 180m perimeter check + `DELETE /presence` DynamoDB wipe receipt + 1-click `Invite Team` share link.
+4. **Safe Commute Home & Carpool Corridors (`SafeCommuteDrawer.tsx`, `CarpoolBoard.tsx`):** 4-digit cab boarding OTP, strict `https://`-only ride share URL validation (client + Lambda), 1-click `I've Reached Home Safely` (`DELETE /commute`), and colleague carpools.
+5. **Encrypted Chat, Jira Monitor & Self-Tracked KPI Mindmap (`TeamChatPanel.tsx`, `JiraIntegrationsHub.tsx`, `PromotionMindmap.tsx`):** Client-side `AES-256-GCM` chat payloads, clearly labeled `[Sandbox Demo Reply]` in guest mode, Demo Connectors, self-tracked SVG career milestones, and Workload Wellness Indicators.
+6. **Confidential Safety Shield & Live AWS Architecture Drills (`SafetyShieldModal.tsx`, `LiveAmplifyArchitecture.tsx`):** Anonymous-by-default `FP-SAFE-XXXX` reporting backed by Cognito JWT + `EthicsDesk` group isolation, plus live in-app **`Drill: Off-Campus Wipe`** and real **`GET /safety -> HTTP 401`** probes.
 
 ---
 
@@ -91,17 +61,26 @@ aws agent-toolkit --region us-east-1 add-skill --skill-name aws-amplify
 
 ```bash
 npm ci
-npm run test             # Run 36 Vitest unit tests (A*, Haversine geofence, E2EE chat, RBAC, Cognito policy)
+npm run test             # 38 Vitest unit tests (A*, geofence, storage privacy sanitizer, RBAC, Cognito policy)
 npm run build            # TypeScript strict check + Vite code-split production build
 npm run gate             # 10-check static security & privacy gate
 npm run dev              # Local dev server (http://127.0.0.1:4174)
-npm run deploy:devsecops # Pre-Gate -> Terraform Apply (Amplify + Cognito) -> Zip Upload -> Post-Deploy Audit
+npm run deploy:devsecops # Pre-Gate -> Terraform Apply -> Amplify Zip Upload -> Live /health & /safety 401 Audit
 ```
 
 ---
 
-## Monthly Idle Cost Breakdown
+## Pre- & Post-Merge DevSecOps CI (5/5 Green)
 
-- **AWS Amplify Hosting (Free Tier):** `$0.00/mo`
-- **Amazon Cognito (Free Tier — 50,000 MAUs free):** `$0.00/mo`
-- **Amplify Gen 2 Serverless Schema & GitHub Actions CI:** `$0.00/mo`
+Every PR and push to `main` runs `.github/workflows/devsecops.yml`:
+1. **Checkov** (Terraform IaC audit)
+2. **Semgrep** (TypeScript, React & OWASP SAST)
+3. **Trivy** (Vulnerabilities, IaC & Secrets)
+4. **Edge Security Headers & `terraform validate`**
+5. **Vitest (`38/38`) + `tsc && vite build` + `devsecops_gate.sh` + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
+
+---
+
+## Free Tier Cost Profile (Within AWS Free Tier Limits)
+
+- **AWS Amplify Hosting + Amazon Cognito (50k MAU) + API Gateway HTTP API (1M calls) + Lambda (1M reqs) + DynamoDB On-Demand (`PAY_PER_REQUEST`, 25 GB):** `$0.00/mo` idle within AWS Free Tier limits.

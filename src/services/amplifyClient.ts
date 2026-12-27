@@ -1,4 +1,4 @@
-export type WorkspaceTab = 'map' | 'workhub' | 'commute' | 'mindmap' | 'safety';
+export type WorkspaceTab = 'home' | 'map' | 'workhub' | 'commute' | 'mindmap' | 'safety';
 
 export type PresenceStatus =
   | 'OPEN'
