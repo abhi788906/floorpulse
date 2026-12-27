@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowUpDown,
+  Building2,
   Car,
   CheckCircle2,
   Coffee,
-  Compass,
   Cookie,
   Footprints,
+  Layers,
   MapPin,
   Navigation,
   Search,
@@ -16,11 +18,15 @@ import {
 } from 'lucide-react';
 import {
   buildOfficeGrid,
+  CAMPUS_FLOORS,
+  ELEVATOR_POINT,
+  getRoomsForFloor,
   GRID_COLS,
   GRID_ROWS,
   INITIAL_COLLEAGUES,
   OFFICE_ROOMS,
   type ColleaguePin,
+  type FloorId,
   type GridPoint,
 } from '../data/officeFloorplan';
 import { findShortestPath, isWalkable } from '../engine/pathfinding';
@@ -30,6 +36,7 @@ import { useFloorPulse } from '../state/FloorPulseStore';
 const TILE_PX = 36;
 const SVG_W = GRID_COLS * TILE_PX;
 const SVG_H = GRID_ROWS * TILE_PX;
+const USER_HOME_FLOOR: FloorId = 'F4';
 
 const STATUS_META: Record<
   PresenceStatus,
@@ -49,9 +56,9 @@ const STATUS_META: Record<
   },
   COFFEE: {
     label: 'Coffee Gupshup',
-    color: '#818cf8',
-    bg: 'rgba(99, 102, 241, 0.16)',
-    ring: '#818cf8',
+    color: '#38bdf8',
+    bg: 'rgba(56, 189, 248, 0.16)',
+    ring: '#38bdf8',
   },
   TREATS: {
     label: 'Pantry Sweets',
@@ -74,21 +81,128 @@ const STATUS_META: Record<
 };
 
 const FILTER_OPTIONS: Array<{ id: 'ALL' | PresenceStatus; label: string }> = [
-  { id: 'ALL', label: 'All Floor 4' },
+  { id: 'ALL', label: 'All Campus' },
   { id: 'OPEN', label: 'Open' },
   { id: 'COFFEE', label: 'Coffee' },
   { id: 'TREATS', label: 'Sweets' },
   { id: 'CARPOOL', label: 'Carpool' },
 ];
 
+const HAIR_COLORS = ['#0f172a', '#292524', '#1e293b', '#451a03', '#1c1917', '#334155'];
+
+const PottedPlant: React.FC<{ x: number; y: number }> = ({ x, y }) => (
+  <g transform={`translate(${x}, ${y})`} className="pointer-events-none">
+    <ellipse cx="0" cy="7" rx="8.5" ry="4.5" fill="rgba(0,0,0,0.28)" />
+    <rect x="-5.5" y="1" width="11" height="7.5" rx="2.5" fill="#94a3b8" stroke="#334155" strokeWidth="0.9" />
+    <circle cx="-4.5" cy="-2" r="4.5" fill="#15803d" stroke="#052e16" strokeWidth="0.8" />
+    <circle cx="4.5" cy="-2" r="4.5" fill="#16a34a" stroke="#052e16" strokeWidth="0.8" />
+    <circle cx="0" cy="-5.5" r="5" fill="#22c55e" stroke="#052e16" strokeWidth="0.8" />
+  </g>
+);
+
+const OfficeAvatar: React.FC<{
+  cx: number;
+  cy: number;
+  label: string;
+  shirtColor: string;
+  hairColor: string;
+  statusColor: string;
+  isSelected?: boolean;
+  isSelf?: boolean;
+  opacity?: number;
+  onClick?: () => void;
+}> = ({
+  cx,
+  cy,
+  label,
+  shirtColor,
+  hairColor,
+  statusColor,
+  isSelected = false,
+  isSelf = false,
+  opacity = 1,
+  onClick,
+}) => {
+  const pillW = Math.max(62, label.length * 6.3 + 22);
+  return (
+    <g
+      transform={`translate(${cx}, ${cy})`}
+      onClick={onClick}
+      className={onClick ? 'cursor-pointer' : 'pointer-events-none'}
+      opacity={opacity}
+    >
+      {(isSelected || isSelf) && (
+        <ellipse
+          cx="0"
+          cy="6"
+          rx="18"
+          ry="11"
+          fill={isSelf ? 'rgba(34, 211, 238, 0.20)' : 'rgba(245, 158, 11, 0.18)'}
+          stroke={isSelf ? '#22d3ee' : statusColor}
+          strokeWidth="1.8"
+          strokeDasharray={isSelected ? '4 3' : undefined}
+        />
+      )}
+
+      <ellipse cx="0" cy="9" rx="9.5" ry="4.5" fill="rgba(0, 0, 0, 0.42)" />
+      <rect
+        x="-7.5"
+        y="-1"
+        width="15"
+        height="10.5"
+        rx="4.8"
+        fill={shirtColor}
+        stroke="#090d16"
+        strokeWidth="1.1"
+      />
+      <path d="M -2.8 0 L 0 3.2 L 2.8 0" fill="none" stroke="#ffffff" strokeWidth="1.1" opacity="0.85" />
+      <circle cx="0" cy="-7" r="7" fill="#ecc19c" stroke="#090d16" strokeWidth="1.1" />
+      <path
+        d="M -7 -7.3 C -7 -14.2, 7 -14.2, 7 -7.3 C 5 -10.2, -5 -10.2, -7 -7.3 Z"
+        fill={hairColor}
+      />
+      <circle cx="-2.2" cy="-6.2" r="0.95" fill="#090d16" />
+      <circle cx="2.2" cy="-6.2" r="0.95" fill="#090d16" />
+
+      <g transform="translate(0, -24)">
+        <rect
+          x={-pillW / 2}
+          y="-8.5"
+          width={pillW}
+          height="16.5"
+          rx="8.25"
+          fill="rgba(5, 8, 20, 0.92)"
+          stroke={isSelf ? '#22d3ee' : isSelected ? statusColor : 'rgba(148,163,184,0.32)'}
+          strokeWidth={isSelected || isSelf ? '1.3' : '0.9'}
+        />
+        <circle cx={-pillW / 2 + 8.5} cy="-0.2" r="3" fill={statusColor} />
+        <text
+          x={-pillW / 2 + 15}
+          y="2.7"
+          fill="#f8fafc"
+          fontSize="8.6"
+          fontWeight="700"
+          fontFamily="Plus Jakarta Sans, sans-serif"
+        >
+          {label}
+        </text>
+      </g>
+    </g>
+  );
+};
+
 export const OfficeMapCanvas: React.FC = () => {
   const { theme, geofence, updateDeskCoords, enterOfficeGeofence, setActiveTab } = useFloorPulse();
   const grid = useMemo(() => buildOfficeGrid(), []);
 
+  const [activeFloor, setActiveFloor] = useState<FloorId>(USER_HOME_FLOOR);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | PresenceStatus>('ALL');
-  const [selectedId, setSelectedId] = useState<string>(INITIAL_COLLEAGUES[2].id); // Meera (Pantry Sweets)
+  const [selectedId, setSelectedId] = useState<string>(INITIAL_COLLEAGUES[2].id);
   const [pingSentTo, setPingSentTo] = useState<string | null>(null);
+  const [mapStyle, setMapStyle] = useState<'office' | 'blueprint'>('office');
+
+  const floorRooms = useMemo(() => getRoomsForFloor(activeFloor), [activeFloor]);
 
   const filteredColleagues = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -100,12 +214,18 @@ export const OfficeMapCanvas: React.FC = () => {
         c.name.toLowerCase().includes(q) ||
         c.role.toLowerCase().includes(q) ||
         c.team.toLowerCase().includes(q) ||
+        c.floorId.toLowerCase().includes(q) ||
         c.statusNote.toLowerCase().includes(q) ||
         c.skills.some((s) => s.toLowerCase().includes(q)) ||
         (room && room.name.toLowerCase().includes(q))
       );
     });
   }, [query, statusFilter]);
+
+  const floorColleagues = useMemo(
+    () => INITIAL_COLLEAGUES.filter((c) => c.floorId === activeFloor),
+    [activeFloor],
+  );
 
   const selectedColleague: ColleaguePin | null = useMemo(() => {
     return (
@@ -116,12 +236,24 @@ export const OfficeMapCanvas: React.FC = () => {
     );
   }, [filteredColleagues, selectedId]);
 
+  const isCrossFloor = selectedColleague !== null && selectedColleague.floorId !== USER_HOME_FLOOR;
+
+  // Compute A* path for the currently viewed floor (supports seamless cross-floor elevator handoff!)
   const route = useMemo(() => {
     if (!geofence.monitoringActive || !geofence.deskCoords || !selectedColleague) {
       return { path: [], steps: 0, distanceMeters: 0, etaSeconds: 0 };
     }
-    return findShortestPath(grid, geofence.deskCoords, selectedColleague.coords);
-  }, [grid, geofence.monitoringActive, geofence.deskCoords, selectedColleague]);
+    if (selectedColleague.floorId === USER_HOME_FLOOR && activeFloor === USER_HOME_FLOOR) {
+      return findShortestPath(grid, geofence.deskCoords, selectedColleague.coords);
+    }
+    if (activeFloor === USER_HOME_FLOOR && isCrossFloor) {
+      return findShortestPath(grid, geofence.deskCoords, ELEVATOR_POINT);
+    }
+    if (activeFloor === selectedColleague.floorId && isCrossFloor) {
+      return findShortestPath(grid, ELEVATOR_POINT, selectedColleague.coords);
+    }
+    return { path: [], steps: 0, distanceMeters: 0, etaSeconds: 0 };
+  }, [grid, geofence.monitoringActive, geofence.deskCoords, selectedColleague, activeFloor, isCrossFloor]);
 
   const routePointsAttr = useMemo(() => {
     return route.path
@@ -129,8 +261,13 @@ export const OfficeMapCanvas: React.FC = () => {
       .join(' ');
   }, [route.path]);
 
+  const handleSelectColleague = (col: ColleaguePin) => {
+    setSelectedId(col.id);
+    setActiveFloor(col.floorId);
+  };
+
   const handleTileClick = (pt: GridPoint) => {
-    if (!geofence.monitoringActive) return;
+    if (!geofence.monitoringActive || activeFloor !== USER_HOME_FLOOR) return;
     if (isWalkable(grid, pt)) {
       updateDeskCoords(pt);
     }
@@ -142,9 +279,10 @@ export const OfficeMapCanvas: React.FC = () => {
   };
 
   const isDark = theme === 'dark';
+  const currentFloorMeta = CAMPUS_FLOORS.find((f) => f.id === activeFloor) ?? CAMPUS_FLOORS[1];
 
   return (
-    <section aria-label="Interactive top-down corporate office map" className="space-y-5">
+    <section aria-label="Interactive multi-floor corporate office map" className="space-y-5">
       {/* Search + Status Filter Toolbar */}
       <div className="fp-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
@@ -156,8 +294,8 @@ export const OfficeMapCanvas: React.FC = () => {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find colleague by skill (IAM, React, Payroll, Sweets)..."
-            aria-label="Search colleagues by name, room, or skill"
+            placeholder="Search across F1, F4, F5 (IAM, Payroll, VP, Sweets)..."
+            aria-label="Search colleagues across all floors by name, room, or skill"
             className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm border outline-none"
             style={{
               background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
@@ -189,22 +327,61 @@ export const OfficeMapCanvas: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Split: Top-Down Game Map (Left 8 cols) + Colleague Inspector (Right 4 cols) */}
+      {/* Main Split: Multi-Floor Office Map (Left 8 cols) + Colleague Inspector (Right 4 cols) */}
       <div className="grid lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Interactive 20x14 Top-Down Office Floorplan */}
-        <div className="lg:col-span-8 min-w-0 fp-card p-4 sm:p-5 relative overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2">
-              <Compass className="h-4 w-4" style={{ color: 'var(--fp-cyan)' }} />
-              <span className="font-display font-bold text-sm tracking-tight">
-                Floor 4 Interactive Tactical Blueprint
-              </span>
-              <span
-                className="text-[11px] font-mono px-2 py-0.5 rounded-full border"
+        <div className="lg:col-span-8 min-w-0 fp-card p-4 sm:p-5 relative overflow-hidden space-y-3">
+          {/* Multi-Floor Selector + View Switcher + Route Telemetry */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex items-center p-1 rounded-xl border gap-1"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.8)' : '#f1f5f9',
+                  borderColor: 'var(--fp-border)',
+                }}
+                role="tablist"
+                aria-label="Select office floor"
+              >
+                {CAMPUS_FLOORS.map((fl) => {
+                  const active = activeFloor === fl.id;
+                  const count = INITIAL_COLLEAGUES.filter((c) => c.floorId === fl.id).length;
+                  return (
+                    <button
+                      key={fl.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setActiveFloor(fl.id)}
+                      className="fp-btn px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                      style={{
+                        background: active
+                          ? isDark
+                            ? 'rgba(34, 211, 238, 0.16)'
+                            : '#ffffff'
+                          : 'transparent',
+                        color: active ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                      }}
+                    >
+                      <Building2 className="h-3.5 w-3.5" />
+                      <span>{fl.label}</span>
+                      <span className="font-mono text-[10px] opacity-75">({count})</span>
+                      {fl.id === USER_HOME_FLOOR && geofence.monitoringActive && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" title="Your floor" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMapStyle((s) => (s === 'office' ? 'blueprint' : 'office'))}
+                className="fp-btn inline-flex items-center gap-1 text-[11px] font-mono px-2.5 py-1.5 rounded-lg border"
                 style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
               >
-                20&times;14 A* Grid
-              </span>
+                <Layers className="h-3.5 w-3.5" style={{ color: 'var(--fp-cyan)' }} />
+                {mapStyle === 'office' ? 'Office View' : 'Blueprint'}
+              </button>
             </div>
 
             {geofence.monitoringActive && route.steps > 0 ? (
@@ -214,35 +391,92 @@ export const OfficeMapCanvas: React.FC = () => {
               >
                 <Footprints className="h-3.5 w-3.5" />
                 <span className="tabular-nums">
-                  {route.distanceMeters}m &middot; ~{route.etaSeconds}s walk ({route.steps} tiles)
+                  {route.distanceMeters}m &middot; ~{route.etaSeconds + (isCrossFloor ? 20 : 0)}s
+                  {isCrossFloor ? ` (via Lift)` : ''}
                 </span>
               </div>
             ) : (
               <span className="text-xs font-mono" style={{ color: 'var(--fp-text-muted)' }}>
-                Click any open floor tile to move your position
+                {currentFloorMeta.subtitle}
               </span>
             )}
           </div>
 
-          {/* Interactive SVG Game Map */}
+          {/* Cross-Floor Elevator Handoff Banner */}
+          {geofence.monitoringActive && isCrossFloor && selectedColleague && (
+            <div
+              className="px-3.5 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs"
+              style={{
+                background: 'rgba(34, 211, 238, 0.08)',
+                borderColor: 'rgba(34, 211, 238, 0.28)',
+              }}
+            >
+              <span className="inline-flex items-center gap-2">
+                <ArrowUpDown className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                <span>
+                  <strong>Cross-Floor Route:</strong> You are on <strong>{USER_HOME_FLOOR}</strong>{' '}
+                  &rarr; {selectedColleague.name.split(' ')[0]} is on{' '}
+                  <strong style={{ color: 'var(--fp-cyan)' }}>{selectedColleague.floorId}</strong>{' '}
+                  (Take East Elevator Core, +20s)
+                </span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveFloor(
+                    activeFloor === USER_HOME_FLOOR ? selectedColleague.floorId : USER_HOME_FLOOR,
+                  )
+                }
+                className="fp-btn px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold border"
+                style={{ borderColor: 'rgba(34, 211, 238, 0.4)', color: 'var(--fp-cyan)' }}
+              >
+                {activeFloor === USER_HOME_FLOOR
+                  ? `View ${selectedColleague.floorId} Arrival ›`
+                  : `View ${USER_HOME_FLOOR} Departure ›`}
+              </button>
+            </div>
+          )}
+
+          {/* Product-Grade Scandinavian Walnut / Light Oak Top-Down Office Canvas */}
           <div
             className="relative rounded-2xl overflow-hidden border"
             style={{
               borderColor: 'var(--fp-border)',
-              background: isDark
-                ? 'radial-gradient(circle at 50% 45%, #0d1630 0%, #050814 100%)'
-                : '#f8fafc',
+              background: mapStyle === 'office' ? (isDark ? '#26211c' : '#e4d5c0') : '#050814',
             }}
           >
             <svg
               viewBox={`0 0 ${SVG_W} ${SVG_H}`}
               className="w-full h-auto block select-none"
               role="img"
-              aria-label="Interactive Floor 4 top-down office map with A-star pathfinding"
+              aria-label={`Interactive ${currentFloorMeta.label} top-down corporate office map`}
             >
               <defs>
-                <filter id="fpNeonGlow" x="-40%" y="-40%" width="180%" height="180%">
-                  <feGaussianBlur stdDeviation="3.5" result="blur" />
+                {/* Calibrated Architectural Walnut (Dark Mode) / Warm Oak (Light Mode) */}
+                <pattern id="fpArchWood" width="72" height="18" patternUnits="userSpaceOnUse">
+                  <rect width="72" height="18" fill={isDark ? '#2c2620' : '#e6d7c3'} />
+                  <rect width="72" height="9" fill={isDark ? '#27211c' : '#dfd0ba'} />
+                  <line x1="0" y1="9" x2="72" y2="9" stroke={isDark ? '#1e1915' : '#ccb99e'} strokeWidth="0.8" />
+                  <line x1="0" y1="18" x2="72" y2="18" stroke={isDark ? '#1e1915' : '#ccb99e'} strokeWidth="0.8" />
+                  <line x1="36" y1="0" x2="36" y2="9" stroke={isDark ? '#1e1915' : '#ccb99e'} strokeWidth="0.7" />
+                  <line x1="18" y1="9" x2="18" y2="18" stroke={isDark ? '#1e1915' : '#ccb99e'} strokeWidth="0.7" />
+                </pattern>
+
+                <pattern id="fpLoungeCarpet" width="8" height="8" patternUnits="userSpaceOnUse">
+                  <rect width="8" height="8" fill={isDark ? '#1e293b' : '#cbd5e1'} />
+                  <rect width="4" height="4" fill={isDark ? '#172033' : '#c2cddb'} />
+                  <rect x="4" y="4" width="4" height="4" fill={isDark ? '#172033' : '#c2cddb'} />
+                </pattern>
+
+                <pattern id="fpStoneTile" width="18" height="18" patternUnits="userSpaceOnUse">
+                  <rect width="18" height="18" fill={isDark ? '#1f242d' : '#e2e8f0'} />
+                  <rect width="9" height="9" fill={isDark ? '#1a1f27' : '#d8e0ea'} />
+                  <rect x="9" y="9" width="9" height="9" fill={isDark ? '#1a1f27' : '#d8e0ea'} />
+                </pattern>
+
+                <filter id="fpRouteGlow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="2.8" result="blur" />
                   <feMerge>
                     <feMergeNode in="blur" />
                     <feMergeNode in="SourceGraphic" />
@@ -250,111 +484,276 @@ export const OfficeMapCanvas: React.FC = () => {
                 </filter>
               </defs>
 
-              {/* Base walkable grid + architectural walls/glass/desks */}
-              {grid.map((row, y) =>
-                row.map((tile, x) => {
-                  const px = x * TILE_PX;
-                  const py = y * TILE_PX;
-                  if (tile === 0) {
-                    return (
+              {mapStyle === 'office' ? (
+                <>
+                  {/* Base Calibrated Architectural Wood Floor */}
+                  <rect x="0" y="0" width={SVG_W} height={SVG_H} fill="url(#fpArchWood)" />
+
+                  {/* Room-Specific Architectural Floor Zones */}
+                  <rect x={15 * TILE_PX} y={1 * TILE_PX} width={4 * TILE_PX} height={4 * TILE_PX} fill="url(#fpStoneTile)" />
+                  <rect
+                    x={1.4 * TILE_PX}
+                    y={9.4 * TILE_PX}
+                    width={5.2 * TILE_PX}
+                    height={3.2 * TILE_PX}
+                    rx="10"
+                    fill="url(#fpLoungeCarpet)"
+                    stroke={isDark ? 'rgba(56, 189, 248, 0.25)' : '#94a3b8'}
+                    strokeWidth="1.4"
+                  />
+                  <rect
+                    x={14.4 * TILE_PX}
+                    y={9.4 * TILE_PX}
+                    width={4.2 * TILE_PX}
+                    height={3.2 * TILE_PX}
+                    rx="8"
+                    fill="url(#fpStoneTile)"
+                    opacity="0.85"
+                  />
+
+                  {/* Walkable Floor Hit Targets */}
+                  {grid.map((row, y) =>
+                    row.map((tile, x) => {
+                      if (tile !== 0) return null;
+                      return (
+                        <rect
+                          key={`walk-${x}-${y}`}
+                          x={x * TILE_PX}
+                          y={y * TILE_PX}
+                          width={TILE_PX}
+                          height={TILE_PX}
+                          fill="transparent"
+                          stroke={isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.05)'}
+                          strokeWidth="0.5"
+                          className={
+                            geofence.monitoringActive && activeFloor === USER_HOME_FLOOR
+                              ? 'cursor-pointer hover:fill-cyan-400/15'
+                              : ''
+                          }
+                          onClick={() => handleTileClick({ x, y })}
+                        />
+                      );
+                    }),
+                  )}
+
+                  {/* Sleek 2.5D Slate Architectural Walls + Cyan Trim */}
+                  {grid.map((row, y) =>
+                    row.map((tile, x) => {
+                      const px = x * TILE_PX;
+                      const py = y * TILE_PX;
+                      if (tile === 1) {
+                        return (
+                          <g key={`wall-${x}-${y}`} className="pointer-events-none">
+                            <rect x={px} y={py + 3} width={TILE_PX} height={TILE_PX} fill="rgba(0,0,0,0.28)" />
+                            <rect x={px} y={py} width={TILE_PX} height={TILE_PX - 9} fill={isDark ? '#1e293b' : '#475569'} stroke={isDark ? '#0f172a' : '#334155'} strokeWidth="0.6" />
+                            <rect x={px} y={py + TILE_PX - 9} width={TILE_PX} height="9" fill={isDark ? '#334155' : '#cbd5e1'} />
+                            <rect x={px} y={py + TILE_PX - 5} width={TILE_PX} height="2.2" fill="#38bdf8" opacity="0.85" />
+                          </g>
+                        );
+                      }
+                      if (tile === 2) {
+                        return (
+                          <g key={`glass-${x}-${y}`} className="pointer-events-none">
+                            <rect
+                              x={px + 2}
+                              y={py + 2}
+                              width={TILE_PX - 4}
+                              height={TILE_PX - 4}
+                              rx="3"
+                              fill="rgba(56, 189, 248, 0.18)"
+                              stroke="#38bdf8"
+                              strokeWidth="1.2"
+                            />
+                            <line x1={px + 6} y1={py + 8} x2={px + TILE_PX - 6} y2={py + TILE_PX - 8} stroke="#e0f2fe" strokeWidth="1" opacity="0.45" />
+                          </g>
+                        );
+                      }
+                      return null;
+                    }),
+                  )}
+
+                  {/* Architectural Furniture (Cohesive Walnut, Slate & Frosted Glass) */}
+                  {/* Top-Left Pod Workstations */}
+                  <g className="pointer-events-none">
+                    <rect x={3 * TILE_PX + 2} y={2 * TILE_PX + 4} width={2 * TILE_PX - 4} height={TILE_PX - 8} rx="5" fill="#443830" stroke="#1e293b" strokeWidth="1.3" />
+                    <rect x={3 * TILE_PX + 10} y={2 * TILE_PX + 10} width="16" height="11" rx="2" fill="#090d16" stroke="#22d3ee" strokeWidth="1" />
+                    <rect x={4 * TILE_PX + 10} y={2 * TILE_PX + 10} width="16" height="11" rx="2" fill="#090d16" stroke="#38bdf8" strokeWidth="1" />
+                    <rect x={3 * TILE_PX + 11} y={1 * TILE_PX + 26} width="14" height="9" rx="3" fill="#334155" stroke="#0f172a" strokeWidth="1" />
+                    <rect x={4 * TILE_PX + 11} y={1 * TILE_PX + 26} width="14" height="9" rx="3" fill="#334155" stroke="#0f172a" strokeWidth="1" />
+                  </g>
+
+                  {/* Top-Center Conference / Townhall Glass Table */}
+                  <g className="pointer-events-none">
+                    <rect x={10 * TILE_PX - 4} y={2 * TILE_PX + 2} width={2 * TILE_PX + 8} height={TILE_PX + 2} rx="6" fill="rgba(186, 230, 253, 0.24)" stroke="#38bdf8" strokeWidth="1.6" />
+                    <rect x={10 * TILE_PX + 6} y={1 * TILE_PX + 26} width="14" height="9" rx="3" fill="#334155" stroke="#0f172a" strokeWidth="1" />
+                    <rect x={11 * TILE_PX + 12} y={1 * TILE_PX + 26} width="14" height="9" rx="3" fill="#334155" stroke="#0f172a" strokeWidth="1" />
+                    <rect x={10 * TILE_PX + 6} y={3 * TILE_PX + 6} width="14" height="9" rx="3" fill="#334155" stroke="#0f172a" strokeWidth="1" />
+                    <rect x={11 * TILE_PX + 12} y={3 * TILE_PX + 6} width="14" height="9" rx="3" fill="#334155" stroke="#0f172a" strokeWidth="1" />
+                  </g>
+
+                  {/* Top-Right Pantry / Terrace Bar */}
+                  <g className="pointer-events-none">
+                    <rect x={15 * TILE_PX + 6} y={1 * TILE_PX + 6} width={2.8 * TILE_PX} height="22" rx="4" fill="#334155" stroke="#0f172a" strokeWidth="1.3" />
+                    <rect x={15 * TILE_PX + 16} y={1 * TILE_PX + 10} width="20" height="14" rx="2.5" fill="#f59e0b" opacity="0.9" />
+                    <rect x={16 * TILE_PX + 22} y={1 * TILE_PX + 9} width="18" height="15" rx="2.5" fill="#0f172a" stroke="#38bdf8" strokeWidth="1" />
+                  </g>
+
+                  {/* Bottom-Left Lounge Sofa + Round Table */}
+                  <g className="pointer-events-none">
+                    <rect x={3 * TILE_PX - 4} y={10 * TILE_PX - 2} width={2.4 * TILE_PX} height="15" rx="5" fill="#475569" stroke="#1e293b" strokeWidth="1.3" />
+                    <rect x={3 * TILE_PX - 4} y={10 * TILE_PX - 2} width="15" height={1.4 * TILE_PX} rx="5" fill="#475569" stroke="#1e293b" strokeWidth="1.3" />
+                    <rect x={4.9 * TILE_PX + 2} y={10 * TILE_PX - 2} width="15" height={1.4 * TILE_PX} rx="5" fill="#475569" stroke="#1e293b" strokeWidth="1.3" />
+                    <rect x={3.6 * TILE_PX} y={10 * TILE_PX + 1} width="10" height="8" rx="2" fill="#f59e0b" opacity="0.85" />
+                    <rect x={4.4 * TILE_PX} y={10 * TILE_PX + 1} width="10" height="8" rx="2" fill="#38bdf8" opacity="0.85" />
+                    <circle cx={4.2 * TILE_PX} cy={11.1 * TILE_PX} r="9.5" fill="#2c2620" stroke="#64748b" strokeWidth="1.2" />
+                  </g>
+
+                  {/* Bottom-Center Workstation */}
+                  <g className="pointer-events-none">
+                    <rect x={10 * TILE_PX + 2} y={10 * TILE_PX + 4} width={TILE_PX + 16} height={TILE_PX - 8} rx="5" fill="#443830" stroke="#1e293b" strokeWidth="1.3" />
+                    <rect x={10 * TILE_PX + 16} y={10 * TILE_PX + 10} width="18" height="11" rx="2" fill="#090d16" stroke="#38bdf8" strokeWidth="1" />
+                  </g>
+
+                  {/* Bottom-Right Reception / Wellness Counter */}
+                  <g className="pointer-events-none">
+                    <rect x={15 * TILE_PX} y={10 * TILE_PX - 4} width={2.5 * TILE_PX} height="16" rx="5" fill="#1e293b" stroke="#0f172a" strokeWidth="1.3" />
+                    <rect x={15.8 * TILE_PX} y={10 * TILE_PX} width="26" height="8" rx="2" fill="#10b981" opacity="0.9" />
+                  </g>
+
+                  {/* Potted Greenery */}
+                  <PottedPlant x={1.5 * TILE_PX} y={1.5 * TILE_PX} />
+                  <PottedPlant x={6.4 * TILE_PX} y={4.3 * TILE_PX} />
+                  <PottedPlant x={8.5 * TILE_PX} y={1.5 * TILE_PX} />
+                  <PottedPlant x={18.4 * TILE_PX} y={4.3 * TILE_PX} />
+                  <PottedPlant x={1.6 * TILE_PX} y={9.5 * TILE_PX} />
+                  <PottedPlant x={18.4 * TILE_PX} y={9.5 * TILE_PX} />
+
+                  {/* Room Pill Badges */}
+                  {floorRooms.map((room) => (
+                    <g
+                      key={`badge-${room.id}`}
+                      transform={`translate(${room.bounds.x * TILE_PX + 8}, ${room.bounds.y * TILE_PX + 6})`}
+                      className="pointer-events-none"
+                    >
                       <rect
-                        key={`${x}-${y}`}
-                        x={px}
-                        y={py}
-                        width={TILE_PX}
-                        height={TILE_PX}
-                        fill={
-                          y === 6 || y === 7
-                            ? isDark
-                              ? 'rgba(30, 41, 59, 0.35)'
-                              : 'rgba(226, 232, 240, 0.55)'
-                            : isDark
-                              ? 'rgba(15, 23, 42, 0.45)'
-                              : 'rgba(255, 255, 255, 0.85)'
-                        }
-                        stroke={isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(148, 163, 184, 0.22)'}
-                        strokeWidth="0.75"
-                        className={geofence.monitoringActive ? 'cursor-pointer' : ''}
-                        onClick={() => handleTileClick({ x, y })}
+                        x="0"
+                        y="0"
+                        width={room.shortLabel.length * 6.2 + 14}
+                        height="16"
+                        rx="5"
+                        fill="rgba(5, 8, 20, 0.80)"
+                        stroke="rgba(148, 163, 184, 0.25)"
+                        strokeWidth="0.7"
                       />
-                    );
-                  }
-                  if (tile === 1) {
-                    return (
-                      <rect
-                        key={`${x}-${y}`}
-                        x={px + 1}
-                        y={py + 1}
-                        width={TILE_PX - 2}
-                        height={TILE_PX - 2}
-                        rx="4"
-                        fill={isDark ? '#1e293b' : '#cbd5e1'}
-                        stroke={isDark ? 'rgba(56, 189, 248, 0.24)' : '#94a3b8'}
-                        strokeWidth="1"
-                      />
-                    );
-                  }
-                  if (tile === 2) {
-                    return (
-                      <rect
-                        key={`${x}-${y}`}
-                        x={px + 3}
-                        y={py + 3}
-                        width={TILE_PX - 6}
-                        height={TILE_PX - 6}
-                        rx="4"
-                        fill={isDark ? 'rgba(56, 189, 248, 0.16)' : 'rgba(2, 132, 199, 0.16)'}
-                        stroke={isDark ? 'rgba(56, 189, 248, 0.55)' : 'rgba(2, 132, 199, 0.5)'}
-                        strokeWidth="1.2"
-                      />
-                    );
-                  }
-                  // tile === 3 (Desk / Conference Table)
-                  return (
-                    <rect
-                      key={`${x}-${y}`}
-                      x={px + 4}
-                      y={py + 5}
-                      width={TILE_PX - 8}
-                      height={TILE_PX - 10}
-                      rx="6"
-                      fill={isDark ? '#172554' : '#e0f2fe'}
-                      stroke={isDark ? 'rgba(99, 102, 241, 0.45)' : 'rgba(2, 132, 199, 0.35)'}
-                      strokeWidth="1.2"
-                    />
-                  );
-                }),
+                      <text
+                        x="7"
+                        y="11"
+                        fill="#e2e8f0"
+                        fontSize="8.3"
+                        fontWeight="700"
+                        fontFamily="JetBrains Mono, monospace"
+                      >
+                        {room.shortLabel}
+                      </text>
+                    </g>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {/* Tactical Blueprint Mode */}
+                  {grid.map((row, y) =>
+                    row.map((tile, x) => {
+                      const px = x * TILE_PX;
+                      const py = y * TILE_PX;
+                      if (tile === 0) {
+                        return (
+                          <rect
+                            key={`bp-${x}-${y}`}
+                            x={px}
+                            y={py}
+                            width={TILE_PX}
+                            height={TILE_PX}
+                            fill={y === 6 || y === 7 ? 'rgba(30, 41, 59, 0.35)' : 'rgba(15, 23, 42, 0.45)'}
+                            stroke="rgba(148, 163, 184, 0.1)"
+                            strokeWidth="0.75"
+                            className={
+                              geofence.monitoringActive && activeFloor === USER_HOME_FLOOR
+                                ? 'cursor-pointer'
+                                : ''
+                            }
+                            onClick={() => handleTileClick({ x, y })}
+                          />
+                        );
+                      }
+                      return (
+                        <rect
+                          key={`bp-w-${x}-${y}`}
+                          x={px + 2}
+                          y={py + 2}
+                          width={TILE_PX - 4}
+                          height={TILE_PX - 4}
+                          rx="4"
+                          fill={tile === 2 ? 'rgba(56, 189, 248, 0.16)' : '#1e293b'}
+                          stroke="rgba(56, 189, 248, 0.3)"
+                          strokeWidth="1"
+                        />
+                      );
+                    }),
+                  )}
+                  {floorRooms.map((room) => (
+                    <text
+                      key={`bpl-${room.id}`}
+                      x={room.bounds.x * TILE_PX + 8}
+                      y={room.bounds.y * TILE_PX + 16}
+                      fill="rgba(148, 163, 184, 0.85)"
+                      fontSize="9.5"
+                      fontWeight="700"
+                      fontFamily="JetBrains Mono, monospace"
+                      className="pointer-events-none"
+                    >
+                      {room.shortLabel}
+                    </text>
+                  ))}
+                </>
               )}
 
-              {/* Room Labels */}
-              {OFFICE_ROOMS.map((room) => (
-                <text
-                  key={room.id}
-                  x={room.bounds.x * TILE_PX + 8}
-                  y={room.bounds.y * TILE_PX + 16}
-                  fill={isDark ? 'rgba(148, 163, 184, 0.85)' : '#475569'}
-                  fontSize="9.5"
-                  fontWeight="700"
-                  fontFamily="JetBrains Mono, monospace"
-                  className="pointer-events-none"
-                >
-                  {room.shortLabel}
-                </text>
-              ))}
-
-              {/* Central Corridor Label */}
-              <text
-                x={SVG_W / 2}
-                y={7 * TILE_PX + 4}
-                textAnchor="middle"
-                fill={isDark ? 'rgba(148, 163, 184, 0.38)' : 'rgba(71, 85, 105, 0.45)'}
-                fontSize="9"
-                fontFamily="JetBrains Mono, monospace"
-                letterSpacing="2.5"
+              {/* Multi-Floor Elevator Core Marker (East Corridor x=18, y=6) */}
+              <g
+                transform={`translate(${ELEVATOR_POINT.x * TILE_PX + 2}, ${ELEVATOR_POINT.y * TILE_PX + 2})`}
                 className="pointer-events-none"
               >
-                MAIN COLLABORATION CORRIDOR
-              </text>
+                <rect
+                  x="0"
+                  y="0"
+                  width={TILE_PX - 4}
+                  height={TILE_PX * 2 - 4}
+                  rx="6"
+                  fill="rgba(5, 8, 20, 0.88)"
+                  stroke="#22d3ee"
+                  strokeWidth="1.5"
+                />
+                <text
+                  x={(TILE_PX - 4) / 2}
+                  y="24"
+                  textAnchor="middle"
+                  fill="#22d3ee"
+                  fontSize="7.5"
+                  fontWeight="800"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  LIFT
+                </text>
+                <text
+                  x={(TILE_PX - 4) / 2}
+                  y="40"
+                  textAnchor="middle"
+                  fill="#94a3b8"
+                  fontSize="7"
+                  fontFamily="JetBrains Mono, monospace"
+                >
+                  F1-F5
+                </text>
+              </g>
 
               {/* Animated A* Shortest-Path Trail */}
               {route.path.length > 1 && (
@@ -362,8 +761,8 @@ export const OfficeMapCanvas: React.FC = () => {
                   <polyline
                     points={routePointsAttr}
                     fill="none"
-                    stroke="rgba(34, 211, 238, 0.28)"
-                    strokeWidth="8"
+                    stroke="rgba(5, 8, 20, 0.65)"
+                    strokeWidth="8.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -371,17 +770,17 @@ export const OfficeMapCanvas: React.FC = () => {
                     points={routePointsAttr}
                     fill="none"
                     stroke="#22d3ee"
-                    strokeWidth="3"
+                    strokeWidth="3.2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     className="fp-ribbon-anim"
-                    filter="url(#fpNeonGlow)"
+                    filter="url(#fpRouteGlow)"
                   />
                 </g>
               )}
 
-              {/* Colleague Pins with Status Auras */}
-              {INITIAL_COLLEAGUES.map((col) => {
+              {/* Colleague Sprites on Active Floor */}
+              {floorColleagues.map((col, idx) => {
                 const cx = col.coords.x * TILE_PX + TILE_PX / 2;
                 const cy = col.coords.y * TILE_PX + TILE_PX / 2;
                 const meta = STATUS_META[col.status];
@@ -389,96 +788,42 @@ export const OfficeMapCanvas: React.FC = () => {
                 const isVisible = filteredColleagues.some((f) => f.id === col.id);
 
                 return (
-                  <g
+                  <OfficeAvatar
                     key={col.id}
+                    cx={cx}
+                    cy={cy}
+                    label={col.name.split(' ')[0]}
+                    shirtColor={col.avatarGradient[0]}
+                    hairColor={HAIR_COLORS[idx % HAIR_COLORS.length]}
+                    statusColor={meta.color}
+                    isSelected={isSelected}
+                    opacity={isVisible ? 1 : 0.3}
                     onClick={() => setSelectedId(col.id)}
-                    className="cursor-pointer"
-                    opacity={isVisible ? 1 : 0.28}
-                  >
-                    {isSelected && (
-                      <circle
-                        cx={cx}
-                        cy={cy}
-                        r="22"
-                        fill="none"
-                        stroke={meta.ring}
-                        strokeWidth="2"
-                        strokeDasharray="4 4"
-                      />
-                    )}
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r="16"
-                      fill={meta.bg}
-                      stroke={meta.ring}
-                      strokeWidth={isSelected ? '2.2' : '1.4'}
-                    />
-                    <circle cx={cx} cy={cy} r="10.5" fill={meta.color} />
-                    <text
-                      x={cx}
-                      y={cy + 3.5}
-                      textAnchor="middle"
-                      fill="#050814"
-                      fontSize="8.5"
-                      fontWeight="800"
-                      fontFamily="Outfit, sans-serif"
-                    >
-                      {col.initials}
-                    </text>
-                    <text
-                      x={cx}
-                      y={cy + 27}
-                      textAnchor="middle"
-                      fill={isDark ? '#e2e8f0' : '#0f172a'}
-                      fontSize="9"
-                      fontWeight="600"
-                    >
-                      {col.name.split(' ')[0]}
-                    </text>
-                  </g>
+                  />
                 );
               })}
 
-              {/* Your Live Avatar (ONLY rendered when inside office geofence!) */}
-              {geofence.monitoringActive && geofence.deskCoords && (
-                <g className="pointer-events-none">
-                  <circle
+              {/* Your Avatar (Rendered ONLY on your home floor F4 when inside office geofence!) */}
+              {geofence.monitoringActive &&
+                geofence.deskCoords &&
+                activeFloor === USER_HOME_FLOOR && (
+                  <OfficeAvatar
                     cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
                     cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
-                    r="19"
-                    fill="rgba(34, 211, 238, 0.18)"
-                    stroke="#22d3ee"
-                    strokeWidth="2"
-                    filter="url(#fpNeonGlow)"
+                    label="You · F4"
+                    shirtColor="#06b6d4"
+                    hairColor="#0f172a"
+                    statusColor="#22d3ee"
+                    isSelf
                   />
-                  <circle
-                    cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
-                    cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
-                    r="9"
-                    fill="#ffffff"
-                    stroke="#06b6d4"
-                    strokeWidth="2.5"
-                  />
-                  <text
-                    x={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
-                    y={geofence.deskCoords.y * TILE_PX + TILE_PX / 2 + 29}
-                    textAnchor="middle"
-                    fill="#22d3ee"
-                    fontSize="9.5"
-                    fontWeight="800"
-                  >
-                    YOU
-                  </text>
-                </g>
-              )}
+                )}
             </svg>
 
             {/* Off-Campus Privacy Shield Overlay */}
             {!geofence.monitoringActive && (
               <div
                 className="absolute inset-0 flex items-center justify-center p-6 backdrop-blur-sm"
-                style={{ background: isDark ? 'rgba(5, 8, 20, 0.78)' : 'rgba(248, 250, 252, 0.85)' }}
+                style={{ background: isDark ? 'rgba(5, 8, 20, 0.80)' : 'rgba(248, 250, 252, 0.88)' }}
               >
                 <div className="fp-card max-w-md p-6 text-center space-y-4">
                   <div className="mx-auto h-12 w-12 rounded-2xl flex items-center justify-center bg-amber-500/15 border border-amber-500/35">
@@ -516,7 +861,7 @@ export const OfficeMapCanvas: React.FC = () => {
           </div>
 
           {/* Map Legend */}
-          <div className="flex flex-wrap items-center justify-between gap-3 mt-3 text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-3 text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-cyan-400" /> Open
@@ -525,20 +870,20 @@ export const OfficeMapCanvas: React.FC = () => {
                 <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Deep Focus
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-indigo-400" /> Coffee Gupshup
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-400" /> Coffee
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Pantry Sweets
+                <span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Sweets
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" /> Carpool
               </span>
             </div>
-            <span className="font-mono">A* Manhattan Heuristic &middot; 1.5m/tile</span>
+            <span className="font-mono">3 Floors &middot; Multi-Floor A* + Lift</span>
           </div>
         </div>
 
-        {/* Right: Selected Colleague Inspector & Quick Directory */}
+        {/* Right: Selected Colleague Inspector & All-Floor Directory */}
         <div className="lg:col-span-4 min-w-0 space-y-4">
           {selectedColleague && (
             <div className="fp-card p-5 space-y-4">
@@ -557,7 +902,7 @@ export const OfficeMapCanvas: React.FC = () => {
                       {selectedColleague.name}
                     </h3>
                     <p className="text-xs truncate" style={{ color: 'var(--fp-text-muted)' }}>
-                      {selectedColleague.role} &middot; {selectedColleague.team}
+                      {selectedColleague.role} &middot; {selectedColleague.floorId}
                     </p>
                   </div>
                 </div>
@@ -584,7 +929,7 @@ export const OfficeMapCanvas: React.FC = () => {
                   {selectedColleague.status === 'TREATS' ? (
                     <Cookie className="h-3.5 w-3.5 text-amber-400" />
                   ) : selectedColleague.status === 'COFFEE' ? (
-                    <Coffee className="h-3.5 w-3.5 text-indigo-400" />
+                    <Coffee className="h-3.5 w-3.5 text-sky-400" />
                   ) : (
                     <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
                   )}
@@ -593,7 +938,6 @@ export const OfficeMapCanvas: React.FC = () => {
                 <p style={{ color: 'var(--fp-text-muted)' }}>{selectedColleague.statusNote}</p>
               </div>
 
-              {/* Skills / Expertise Chips */}
               <div className="flex flex-wrap gap-1.5">
                 {selectedColleague.skills.map((skill) => (
                   <button
@@ -611,7 +955,6 @@ export const OfficeMapCanvas: React.FC = () => {
                 ))}
               </div>
 
-              {/* Live Route Telemetry */}
               <div
                 className="grid grid-cols-3 gap-2 pt-3 border-t text-center"
                 style={{ borderColor: 'var(--fp-border)' }}
@@ -621,30 +964,29 @@ export const OfficeMapCanvas: React.FC = () => {
                     {geofence.monitoringActive ? `${route.distanceMeters}m` : '—'}
                   </div>
                   <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
-                    Shortest Path
+                    Segment
                   </div>
                 </div>
                 <div>
                   <div className="font-display font-bold text-base tabular-nums">
-                    {geofence.monitoringActive ? `~${route.etaSeconds}s` : '—'}
+                    {geofence.monitoringActive
+                      ? `~${route.etaSeconds + (isCrossFloor ? 20 : 0)}s`
+                      : '—'}
                   </div>
                   <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
-                    Walk ETA
+                    Total ETA
                   </div>
                 </div>
                 <div>
                   <div className="font-display font-bold text-base truncate">
-                    {OFFICE_ROOMS.find((r) => r.id === selectedColleague.roomId)?.shortLabel.split(
-                      ' ',
-                    )[0] ?? 'Floor 4'}
+                    {selectedColleague.floorId}
                   </div>
                   <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
-                    Zone
+                    Floor
                   </div>
                 </div>
               </div>
 
-              {/* Action CTA */}
               <div className="pt-1">
                 {selectedColleague.status === 'DEEP_FOCUS' ? (
                   <button
@@ -683,7 +1025,7 @@ export const OfficeMapCanvas: React.FC = () => {
                     ) : (
                       <>
                         <Send className="h-3.5 w-3.5" />
-                        Wave &amp; Walk Over ({route.etaSeconds}s)
+                        Wave &amp; Head to {selectedColleague.floorId}
                       </>
                     )}
                   </button>
@@ -692,16 +1034,16 @@ export const OfficeMapCanvas: React.FC = () => {
             </div>
           )}
 
-          {/* Compact Matched Colleagues List */}
+          {/* All-Floor Campus Directory */}
           <div className="fp-card p-4 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-semibold uppercase tracking-wider" style={{ color: 'var(--fp-text-muted)' }}>
-                Floor 4 Directory ({filteredColleagues.length})
+                Campus Directory ({filteredColleagues.length})
               </span>
               <Navigation className="h-3.5 w-3.5" style={{ color: 'var(--fp-cyan)' }} />
             </div>
 
-            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
               {filteredColleagues.map((col) => {
                 const active = selectedColleague?.id === col.id;
                 const meta = STATUS_META[col.status];
@@ -709,7 +1051,7 @@ export const OfficeMapCanvas: React.FC = () => {
                   <button
                     key={col.id}
                     type="button"
-                    onClick={() => setSelectedId(col.id)}
+                    onClick={() => handleSelectColleague(col)}
                     className="fp-btn w-full text-left p-2.5 rounded-xl border flex items-center justify-between gap-2"
                     style={{
                       background: active ? 'var(--fp-accent-soft)' : 'transparent',
@@ -717,7 +1059,15 @@ export const OfficeMapCanvas: React.FC = () => {
                     }}
                   >
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{col.name}</div>
+                      <div className="text-xs font-semibold truncate flex items-center gap-1.5">
+                        <span>{col.name}</span>
+                        <span
+                          className="font-mono text-[10px] px-1.5 py-0.2 rounded border"
+                          style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
+                        >
+                          {col.floorId}
+                        </span>
+                      </div>
                       <div className="text-[11px] truncate" style={{ color: 'var(--fp-text-muted)' }}>
                         {col.skills.slice(0, 3).join(' · ')}
                       </div>
@@ -734,7 +1084,7 @@ export const OfficeMapCanvas: React.FC = () => {
               {filteredColleagues.length === 0 && (
                 <div className="py-6 text-center text-xs" style={{ color: 'var(--fp-text-muted)' }}>
                   <MapPin className="h-4 w-4 mx-auto mb-1 opacity-60" />
-                  No colleagues match &ldquo;{query}&rdquo;. Try IAM, React, Sweets, or Carpool.
+                  No colleagues match &ldquo;{query}&rdquo;. Try IAM, Payroll, VP, or Sweets.
                 </div>
               )}
             </div>

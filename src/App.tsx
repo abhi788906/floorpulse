@@ -19,6 +19,7 @@ import { CarpoolBoard } from './components/CarpoolBoard';
 import { PromotionMindmap } from './components/PromotionMindmap';
 import { TeamQuestsPanel } from './components/TeamQuestsPanel';
 import { SafetyShieldPanel } from './components/SafetyShieldModal';
+import { LiveAmplifyArchitecture } from './components/LiveAmplifyArchitecture';
 import type { WorkspaceTab } from './services/amplifyClient';
 
 const NAV_TABS: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
@@ -176,6 +177,9 @@ const Shell: React.FC = () => {
 
             {/* Live Culture Beacons (Coffee Gupshup, Pantry Sweets, Office Events) */}
             <CultureBeaconStrip />
+
+            {/* Live Simulated AWS Amplify Zero-Trust Architecture Console */}
+            <LiveAmplifyArchitecture />
           </>
         )}
 
