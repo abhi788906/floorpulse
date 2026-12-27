@@ -11,6 +11,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useFloorPulse } from '../state/FloorPulseStore';
+import { runLiveUnauthorizedSafetyDrill } from '../services/cloudApi';
 
 interface ServiceNode {
   id: string;
@@ -26,10 +27,12 @@ interface ServiceNode {
 const BASE_SPARKLINE = [22, 18, 24, 17, 21, 16, 20, 15, 22, 18, 19, 14];
 
 export const LiveAmplifyArchitecture: React.FC = () => {
-  const { theme, geofence, leaveOfficeGeofence, enterOfficeGeofence } = useFloorPulse();
+  const { theme, geofence, leaveOfficeGeofence, enterOfficeGeofence, isCloudLive, cloudSyncedAt } =
+    useFloorPulse();
   const [paused, setPaused] = useState(false);
   const [tick, setTick] = useState(0);
   const [unauthDrill, setUnauthDrill] = useState(false);
+  const [drillProof, setDrillProof] = useState<string | null>(null);
   const [selectedPodId, setSelectedPodId] = useState<string>('ddb-vault');
 
   useEffect(() => {
@@ -220,7 +223,9 @@ export const LiveAmplifyArchitecture: React.FC = () => {
         >
           <span className="text-xs font-medium inline-flex items-center gap-2" style={{ color: 'var(--fp-text-muted)' }}>
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            Interactive DevSecOps Telemetry &middot; Click any node to audit
+            {isCloudLive
+              ? `Live AWS API + DynamoDB Connected${cloudSyncedAt ? ` · Synced ${new Date(cloudSyncedAt).toLocaleTimeString()}` : ''}`
+              : 'Interactive DevSecOps Telemetry · Click any node to audit'}
           </span>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -244,9 +249,16 @@ export const LiveAmplifyArchitecture: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => {
-                setUnauthDrill((u) => !u);
+              onClick={async () => {
+                const next = !unauthDrill;
+                setUnauthDrill(next);
                 setSelectedPodId('ddb-vault');
+                if (next) {
+                  const res = await runLiveUnauthorizedSafetyDrill();
+                  setDrillProof(res.detail);
+                } else {
+                  setDrillProof(null);
+                }
               }}
               className="fp-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono border"
               style={{
@@ -281,6 +293,19 @@ export const LiveAmplifyArchitecture: React.FC = () => {
         </div>
 
         {/* Service Identity Bar */}
+        {drillProof && (
+          <div
+            className="mx-5 mt-3 rounded-lg border px-3.5 py-2 text-xs font-mono flex items-center gap-2"
+            style={{
+              background: 'rgba(245, 158, 11, 0.12)',
+              borderColor: 'rgba(245, 158, 11, 0.45)',
+              color: '#fbbf24',
+            }}
+          >
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+            <span>{drillProof}</span>
+          </div>
+        )}
         <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div

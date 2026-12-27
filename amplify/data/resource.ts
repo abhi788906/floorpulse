@@ -85,7 +85,10 @@ const schema = a.schema({
       locationOrZone: a.string(),
       createdAtIso: a.datetime().required(),
     })
-    .authorization((allow) => [allow.owner().to(['create', 'read'])]),
+    .authorization((allow) => [
+      allow.owner().to(['create', 'read']),
+      allow.group('EthicsDesk').to(['read', 'update']),
+    ]),
 });
 
 export type Schema = ClientSchema<typeof schema>;

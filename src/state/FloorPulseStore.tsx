@@ -41,6 +41,14 @@ import {
   type PersistedFloorPulseState,
 } from '../services/persistence';
 import { getActiveCognitoUser, isCognitoConfigured } from '../services/cognitoAuth';
+import {
+  fetchCloudWorkspace,
+  isCloudApiConfigured,
+  submitCloudSafetyReport,
+  syncCloudPresence,
+  wipeCloudCommute,
+  wipeCloudPresence,
+} from '../services/cloudApi';
 
 interface FloorPulseContextValue {
   theme: 'light' | 'dark';
@@ -88,6 +96,9 @@ interface FloorPulseContextValue {
   setJiraTickets: React.Dispatch<React.SetStateAction<JiraTicket[]>>;
   integrations: AppIntegration[];
   setIntegrations: React.Dispatch<React.SetStateAction<AppIntegration[]>>;
+  isCloudLive: boolean;
+  cloudSyncedAt: string | null;
+  lastServerWipeReceipt: string | null;
   resetDemoState: () => void;
 }
 
@@ -96,6 +107,8 @@ const FloorPulseContext = createContext<FloorPulseContextValue | null>(null);
 export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<PersistedFloorPulseState>(() => loadPersistedState());
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('map');
+  const [cloudSyncedAt, setCloudSyncedAt] = useState<string | null>(null);
+  const [lastServerWipeReceipt, setLastServerWipeReceipt] = useState<string | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const suppressBroadcastRef = useRef(false);
 
@@ -122,6 +135,48 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
     return () => {
       active = false;
+    };
+  }, []);
+
+  // Poll live AWS API Gateway + DynamoDB workspace when live cloud API is configured
+  useEffect(() => {
+    if (!isCloudApiConfigured()) return undefined;
+    let active = true;
+    const syncOnce = async () => {
+      const payload = await fetchCloudWorkspace();
+      if (!active || !payload) return;
+      setCloudSyncedAt(payload.syncedAt);
+      if (payload.beacons.length > 0) {
+        setState((prev) => {
+          const existingIds = new Set(prev.beacons.map((b) => b.id));
+          const mergedCloud: CultureBeaconItem[] = payload.beacons
+            .filter((b) => !existingIds.has(b.id))
+            .map((b) => ({
+              id: b.id,
+              kind:
+                b.category === 'SWEETS_SHARE' || b.category === 'TREATS'
+                  ? 'TREATS'
+                  : b.category === 'OFFICE_EVENT' || b.category === 'EVENT'
+                    ? 'EVENT'
+                    : 'COFFEE',
+              title: b.title,
+              hostName: b.hostName,
+              location: b.locationLabel,
+              startsIn: 'Live on AWS',
+              attendees: [b.hostName],
+            }));
+          if (mergedCloud.length === 0) return prev;
+          return { ...prev, beacons: [...mergedCloud, ...prev.beacons] };
+        });
+      }
+    };
+    void syncOnce();
+    const timer = window.setInterval(() => {
+      void syncOnce();
+    }, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -202,14 +257,30 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       lastDistanceMeters: 420,
       geofence: disconnectOutsideOffice(prev.geofence),
     }));
+    // Real server-side DynamoDB DeleteItem when signed in with Cognito
+    void wipeCloudPresence().then((res) => {
+      if (res.ok && res.requestId) {
+        setLastServerWipeReceipt(`AWS DynamoDB DeleteItem · Req ${res.requestId.slice(0, 8)}`);
+      }
+    });
   };
 
   const enterOfficeGeofence = () => {
-    setState((prev) => ({
-      ...prev,
-      lastDistanceMeters: 12,
-      geofence: reconnectInsideOffice(prev.geofence),
-    }));
+    setLastServerWipeReceipt(null);
+    setState((prev) => {
+      const nextGeo = reconnectInsideOffice(prev.geofence);
+      void syncCloudPresence({
+        userName: prev.session.userName,
+        floor: prev.userFloor,
+        status: prev.selfStatus,
+        deskCoords: nextGeo.deskCoords,
+      });
+      return {
+        ...prev,
+        lastDistanceMeters: 12,
+        geofence: nextGeo,
+      };
+    });
   };
 
   const updateDeskCoords = (coords: { x: number; y: number }) => {
@@ -264,8 +335,11 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const setEmergencyContact = (contact: EmergencyContact) =>
     setState((prev) => ({ ...prev, emergencyContact: contact }));
 
-  const addTripHistoryEntry = (entry: CommuteHistoryEntry) =>
+  const addTripHistoryEntry = (entry: CommuteHistoryEntry) => {
     setState((prev) => ({ ...prev, tripHistory: [entry, ...prev.tripHistory] }));
+    // Real server-side DynamoDB DeleteItem when employee checks in home safely
+    void wipeCloudCommute();
+  };
 
   const setMilestones: React.Dispatch<React.SetStateAction<PromotionMilestone[]>> = (updater) =>
     setState((prev) => ({
@@ -279,11 +353,19 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       quests: typeof updater === 'function' ? updater(prev.quests) : updater,
     }));
 
-  const addSafetyReport = (report: SafetyReportReceipt) =>
+  const addSafetyReport = (report: SafetyReportReceipt) => {
     setState((prev) => ({
       ...prev,
       safetyReports: [report, ...prev.safetyReports],
     }));
+    // Persist owner-scoped SafetyReport to DynamoDB when signed in via Cognito JWT
+    void submitCloudSafetyReport({
+      category: report.category,
+      severity: 'HIGH',
+      anonymous: report.anonymous,
+      summary: report.summary,
+    });
+  };
 
   const updateSafetyReportStatus = (caseId: string, status: SafetyResolutionStatus) =>
     setState((prev) => ({
@@ -367,6 +449,9 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setJiraTickets,
         integrations: state.integrations,
         setIntegrations,
+        isCloudLive: isCloudApiConfigured(),
+        cloudSyncedAt,
+        lastServerWipeReceipt,
         resetDemoState,
       }}
     >

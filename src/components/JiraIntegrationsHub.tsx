@@ -195,10 +195,10 @@ export const JiraIntegrationsHub: React.FC = () => {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Plug className="h-4 w-4 text-emerald-400" />
-            <h3 className="font-display font-bold text-base">Seamless App Integrations</h3>
+            <h3 className="font-display font-bold text-base">Workplace App Connectors</h3>
           </div>
-          <span className="text-xs font-mono text-emerald-400">
-            {connectedCount}/{integrations.length} Live
+          <span className="text-xs font-mono text-amber-400">
+            {connectedCount}/{integrations.length} Demo Connectors
           </span>
         </div>
 

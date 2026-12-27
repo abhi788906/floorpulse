@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LocateFixed, MapPinOff, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { Check, LocateFixed, MapPinOff, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
 import { DEFAULT_CAMPUS_PERIMETER } from '../engine/geofence';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
@@ -12,10 +12,23 @@ export const PrivacyGeofenceBar: React.FC = () => {
     leaveOfficeGeofence,
     enterOfficeGeofence,
     applyGpsCheck,
+    isCloudLive,
+    lastServerWipeReceipt,
   } = useFloorPulse();
 
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);
   const [checkingGps, setCheckingGps] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const handleCopyInvite = () => {
+    const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://main.dofwsur3zv69d.amplifyapp.com';
+    const inviteText = `Join our campus floor on FloorPulse (Privacy-First Office OS on AWS): ${shareUrl}`;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(inviteText);
+    }
+    setCopiedInvite(true);
+    window.setTimeout(() => setCopiedInvite(false), 2400);
+  };
 
   const handleRealGpsCheck = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -78,11 +91,51 @@ export const PrivacyGeofenceBar: React.FC = () => {
             <span>
               <strong className="text-amber-400">Off-Campus Privacy Shield Engaged</strong> &middot;{' '}
               Monitoring stopped &amp; floor coordinates wiped (<code className="font-mono">null</code>)
+              {lastServerWipeReceipt && (
+                <span className="ml-1.5 font-mono text-emerald-400">
+                  &middot; {lastServerWipeReceipt}
+                </span>
+              )}
             </span>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border"
+            style={{
+              background: session.mode === 'AMPLIFY_AUTH' && isCloudLive
+                ? 'rgba(16, 185, 129, 0.12)'
+                : 'rgba(99, 102, 241, 0.1)',
+              borderColor: session.mode === 'AMPLIFY_AUTH' && isCloudLive
+                ? 'rgba(16, 185, 129, 0.4)'
+                : 'var(--fp-border)',
+              color: session.mode === 'AMPLIFY_AUTH' && isCloudLive ? '#34d399' : 'var(--fp-text-muted)',
+            }}
+          >
+            {session.mode === 'AMPLIFY_AUTH' && isCloudLive
+              ? 'Cognito · Live AWS Sync'
+              : 'Guest Sandbox · Sign In for Cloud Sync'}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleCopyInvite}
+            className="fp-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border"
+            style={{
+              background: 'var(--fp-surface)',
+              borderColor: 'var(--fp-border)',
+              color: 'var(--fp-text)',
+            }}
+          >
+            {copiedInvite ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5" style={{ color: 'var(--fp-cyan)' }} />
+            )}
+            {copiedInvite ? 'Invite Copied!' : 'Invite Team'}
+          </button>
+
           <button
             type="button"
             onClick={handleRealGpsCheck}

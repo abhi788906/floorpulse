@@ -152,8 +152,8 @@ export const TeamChatPanel: React.FC = () => {
     setReplyingTo(null);
     setGifPickerOpen(false);
 
-    // Friendly live WhatsApp typing indicator + quick colleague ack on DMs
-    if (activeChannel.kind === 'DM') {
+    // In Guest Sandbox mode only, show an explicitly labeled demo colleague ack on DMs
+    if (activeChannel.kind === 'DM' && session.mode === 'SANDBOX') {
       const peerName = activeChannel.name;
       const peerInitials = peerName
         .split(' ')
@@ -161,10 +161,10 @@ export const TeamChatPanel: React.FC = () => {
         .join('')
         .slice(0, 2)
         .toUpperCase();
-      setTypingLabel(`${peerName.split(' ')[0]} is typing...`);
+      setTypingLabel(`${peerName.split(' ')[0]} (Sandbox Demo) is typing...`);
       window.setTimeout(async () => {
         setTypingLabel(null);
-        const replyPlain = `Got it! Catching you on Floor 4 in 2 mins 👍`;
+        const replyPlain = `[Sandbox Demo Reply] Got it! Catching you on Floor 4 in 2 mins 👍`;
         let replyCipher = '4e9a2c1b7d03f8a6510c2e9d8b74a1f2';
         let replyIv = '8b2c4e1a9f03d7126e5a9c04';
         if (keyRef.current) {

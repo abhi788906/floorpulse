@@ -6,6 +6,7 @@ import {
   type BeaconKind,
 } from '../engine/commuteAndBeacons';
 import { useFloorPulse } from '../state/FloorPulseStore';
+import { createCloudBeacon } from '../services/cloudApi';
 
 const KIND_STYLE: Record<BeaconKind, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
   COFFEE: {
@@ -29,7 +30,7 @@ const KIND_STYLE: Record<BeaconKind, { label: string; color: string; bg: string;
 };
 
 export const CultureBeaconStrip: React.FC = () => {
-  const { theme, session, beacons, setBeacons } = useFloorPulse();
+  const { theme, session, userFloor, beacons, setBeacons, isCloudLive } = useFloorPulse();
   const [modalOpen, setModalOpen] = useState(false);
 
   const [kind, setKind] = useState<BeaconKind>('COFFEE');
@@ -42,6 +43,13 @@ export const CultureBeaconStrip: React.FC = () => {
     if (!title.trim()) return;
     const next = createCultureBeacon({ kind, title, location, startsIn }, session.userName);
     setBeacons((prev) => [next, ...prev]);
+    void createCloudBeacon({
+      category: kind,
+      title: title.trim(),
+      hostName: session.userName,
+      locationLabel: location.trim() || 'Pantry Hub',
+      floor: userFloor,
+    });
     setTitle('');
     setModalOpen(false);
   };
@@ -54,13 +62,13 @@ export const CultureBeaconStrip: React.FC = () => {
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-amber-400" />
           <h2 className="font-display font-bold text-lg tracking-tight">
-            Live Floor 4 Culture Beacons
+            Live Campus Culture Beacons
           </h2>
           <span
             className="text-xs font-mono px-2.5 py-0.5 rounded-full border"
             style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
           >
-            {beacons.length} active
+            {beacons.length} active{isCloudLive ? ' · AWS Sync' : ''}
           </span>
         </div>
 
