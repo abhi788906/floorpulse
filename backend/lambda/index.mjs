@@ -77,7 +77,17 @@ export async function handler(event) {
       });
     }
 
-    // Public read-only shared workspace state (NEVER returns SAFETY or COMMUTE records)
+    // All routes below (including GET /workspace) require verified Amazon Cognito JWT
+    const sub = getJwtSub(event);
+    if (!sub) {
+      return respond(401, {
+        error: 'UNAUTHORIZED',
+        message: 'Valid Amazon Cognito JWT required for all workspace, presence, and safety endpoints.',
+        requestId,
+      });
+    }
+
+    // Authenticated-only workspace state (NEVER exposes SAFETY or COMMUTE records)
     if (method === 'GET' && rawPath === '/workspace') {
       const [beaconsRes, presenceRes, chatRes] = await Promise.all([
         ddb.send(
@@ -118,16 +128,6 @@ export async function handler(event) {
         beacons: activeBeacons,
         presence: presenceRes.Items || [],
         chatCiphertexts: (chatRes.Items || []).reverse(),
-      });
-    }
-
-    // All routes below require verified Amazon Cognito JWT (also enforced at API Gateway edge)
-    const sub = getJwtSub(event);
-    if (!sub) {
-      return respond(401, {
-        error: 'UNAUTHORIZED',
-        message: 'Valid Amazon Cognito JWT required for this endpoint.',
-        requestId,
       });
     }
 

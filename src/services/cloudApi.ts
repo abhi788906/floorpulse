@@ -53,17 +53,8 @@ export interface CloudWorkspacePayload {
 }
 
 export async function fetchCloudWorkspace(): Promise<CloudWorkspacePayload | null> {
-  if (!isCloudApiConfigured()) return null;
-  try {
-    const res = await fetch(`${API_BASE_URL}/workspace`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) return null;
-    return (await res.json()) as CloudWorkspacePayload;
-  } catch {
-    return null;
-  }
+  const res = await authedFetch<CloudWorkspacePayload>('/workspace', 'GET');
+  return res.ok && res.data ? res.data : null;
 }
 
 async function authedFetch<T>(

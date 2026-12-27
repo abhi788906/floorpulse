@@ -181,24 +181,18 @@ resource "aws_lambda_permission" "apigw" {
   source_arn    = "${aws_apigatewayv2_api.floorpulse.execution_arn}/*/*"
 }
 
-# Public read-only routes (never expose owner-scoped Safety or Commute data)
+# Public health check only — zero user, presence, or chat data exposed unauthenticated
 resource "aws_apigatewayv2_route" "health" {
-  #checkov:skip=CKV_AWS_309:Public health check endpoint
+  #checkov:skip=CKV_AWS_309:Public health check endpoint (returns service status only, zero user data)
   api_id    = aws_apigatewayv2_api.floorpulse.id
   route_key = "GET /health"
-  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
-}
-
-resource "aws_apigatewayv2_route" "workspace_read" {
-  #checkov:skip=CKV_AWS_309:Public read-only shared beacons/presence/ciphertext; never returns Safety or Commute
-  api_id    = aws_apigatewayv2_api.floorpulse.id
-  route_key = "GET /workspace"
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 }
 
 # Cognito JWT-Protected Routes (Enforced at AWS API Gateway Edge -> HTTP 401 without valid JWT)
 locals {
   jwt_protected_routes = toset([
+    "GET /workspace",
     "POST /beacons",
     "POST /beacons/{id}/join",
     "POST /chat",
