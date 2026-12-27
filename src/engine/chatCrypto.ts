@@ -25,6 +25,16 @@ export interface ChatMessage {
   sentAtIso: string;
 }
 
+export type HistorySharePolicy = 'NONE_FROM_NOW' | 'LAST_24H' | 'ALL_HISTORY' | 'CUSTOM_SINCE';
+
+export interface GroupMemberInvite {
+  memberName: string;
+  invitedBy: string;
+  invitedAtIso: string;
+  policy: HistorySharePolicy;
+  visibleSinceIso: string | null;
+}
+
 export interface ChatChannel {
   id: string;
   kind: ChatChannelKind;
@@ -33,6 +43,7 @@ export interface ChatChannel {
   membersCount: number;
   unread: number;
   bridgeTarget: 'NONE' | 'SLACK' | 'TEAMS';
+  invitedMembers?: GroupMemberInvite[];
 }
 
 export type JiraStatus = 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
@@ -223,48 +234,48 @@ export const INITIAL_JIRA_TICKETS: JiraTicket[] = [
 export const INITIAL_INTEGRATIONS: AppIntegration[] = [
   {
     id: 'int-slack',
-    name: 'Slack Workspace Bridge',
+    name: 'Slack Workspace Bridge (Demo)',
     category: 'Messaging',
     connected: true,
-    webhookUrl: 'https://hooks.slack.com/services/T000/B000/FLOORPULSE',
-    lastSyncLabel: 'Live · 2s ago',
-    summary: 'Mirrors #floor-4-cloud-sec & Culture Beacons to Slack channels.',
+    webhookUrl: 'demo://slack-connector-preview',
+    lastSyncLabel: 'Sandbox Demo',
+    summary: 'Simulated preview of mirroring pod channels & Culture Beacons to Slack.',
   },
   {
     id: 'int-teams',
-    name: 'Microsoft Teams Connector',
+    name: 'Microsoft Teams Connector (Demo)',
     category: 'Messaging',
     connected: true,
-    webhookUrl: 'https://outlook.office.com/webhook/floorpulse-standup',
-    lastSyncLabel: 'Live · 14s ago',
-    summary: 'Syncs #sprint-standup-jira cards & Deep Focus status with Teams.',
+    webhookUrl: 'demo://teams-connector-preview',
+    lastSyncLabel: 'Sandbox Demo',
+    summary: 'Simulated preview of syncing sprint cards & Deep Focus status with Teams.',
   },
   {
     id: 'int-jira',
-    name: 'Jira Cloud Live Monitor',
+    name: 'Jira Sprint Monitor (Demo)',
     category: 'Issue Tracking',
     connected: true,
-    webhookUrl: 'https://floorpulse.atlassian.net/rest/api/3',
-    lastSyncLabel: 'Synced · 4 tickets',
-    summary: 'Track sprint status, advance tickets & share cards into E2EE chat.',
+    webhookUrl: 'demo://jira-connector-preview',
+    lastSyncLabel: 'Sandbox · 4 sample tickets',
+    summary: 'Interactive local preview of advancing sprint tickets & sharing into chat.',
   },
   {
     id: 'int-github',
     name: 'GitHub Actions DevSecOps',
     category: 'DevSecOps',
     connected: true,
-    webhookUrl: 'https://api.github.com/repos/abhi788906/floorpulse',
-    lastSyncLabel: '5/5 Checks Green',
-    summary: 'Streams Checkov, Semgrep, Trivy & Vitest gate results into chat.',
+    webhookUrl: 'https://github.com/abhi788906/floorpulse/actions',
+    lastSyncLabel: 'Live CI · 5/5 Green',
+    summary: 'Real Checkov, Semgrep, Trivy, Terraform Validate & Vitest CI gates on every PR.',
   },
   {
     id: 'int-calendar',
-    name: 'Google Calendar Focus Sync',
+    name: 'Google Calendar Focus Sync (Planned)',
     category: 'Calendar',
     connected: false,
-    webhookUrl: 'https://www.googleapis.com/calendar/v3',
-    lastSyncLabel: 'Not linked',
-    summary: 'Auto-switches your map aura to Deep Focus during booked meetings.',
+    webhookUrl: 'demo://calendar-oauth-planned',
+    lastSyncLabel: 'Planned',
+    summary: 'Roadmap: auto-switch your map aura to Deep Focus during booked meetings.',
   },
 ];
 
@@ -374,4 +385,37 @@ export function summarizeReactions(
     counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
   }
   return Array.from(counts.entries()).map(([emoji, count]) => ({ emoji, count }));
+}
+
+/**
+ * Resolves the exact ISO cutoff timestamp for a group invitee's readable chat history.
+ * Returns `null` only when the inviter explicitly grants `ALL_HISTORY`.
+ */
+export function resolveHistoryCutoffIso(
+  policy: HistorySharePolicy,
+  now: Date = new Date(),
+  customSinceIso?: string | null,
+): string | null {
+  if (policy === 'ALL_HISTORY') return null;
+  if (policy === 'LAST_24H') {
+    return new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  }
+  if (policy === 'CUSTOM_SINCE' && customSinceIso) {
+    const parsed = new Date(customSinceIso);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  return now.toISOString();
+}
+
+/**
+ * Enforces inviter-controlled chat history visibility for invited group members.
+ */
+export function filterMessagesByHistoryAccess(
+  messages: ChatMessage[],
+  visibleSinceIso: string | null,
+): ChatMessage[] {
+  if (!visibleSinceIso) return messages;
+  const cutoffMs = new Date(visibleSinceIso).getTime();
+  if (Number.isNaN(cutoffMs)) return messages;
+  return messages.filter((m) => new Date(m.sentAtIso).getTime() >= cutoffMs);
 }

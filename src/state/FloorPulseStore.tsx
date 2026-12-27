@@ -42,6 +42,18 @@ import {
 } from '../services/persistence';
 import { getActiveCognitoUser, isCognitoConfigured } from '../services/cognitoAuth';
 import {
+  manualPunchOut,
+  reconcileMidnightPunchOut,
+  recordCampusEntry,
+  recordCampusExit,
+  type AttendanceShiftSession,
+} from '../engine/attendanceSession';
+import {
+  findBlindTopicMatches,
+  type BlindTopicMatch,
+  type CoLearnTopic,
+} from '../engine/kpiMatcher';
+import {
   fetchCloudWorkspace,
   isCloudApiConfigured,
   submitCloudSafetyReport,
@@ -99,14 +111,89 @@ interface FloorPulseContextValue {
   isCloudLive: boolean;
   cloudSyncedAt: string | null;
   lastServerWipeReceipt: string | null;
+  shiftSession: AttendanceShiftSession;
+  punchOutShift: () => void;
+  toggleAutoCheckIn: () => void;
+  simulateMidnightAutoPunch: () => void;
+  myCoLearnTopics: CoLearnTopic[];
+  optedInCoLearnTopicIds: string[];
+  blindKpiMatches: BlindTopicMatch[];
+  toggleCoLearnOptIn: (topicId: string) => void;
+  toggleMyCoLearnTopic: (topic: CoLearnTopic) => void;
+  quickChatPeer: { colleagueId: string; sharedTopic: string } | null;
+  openQuickChat: (colleagueId: string, sharedTopic: string) => void;
+  closeQuickChat: () => void;
+  activeChatChannelId: string;
+  setActiveChatChannelId: (channelId: string) => void;
+  openDirectChatWithColleague: (colleague: {
+    id: string;
+    name: string;
+    role: string;
+    floorId: string;
+  }) => void;
+  joinCoLearnStudyGroup: (topicId: string, topicLabel: string, memberCount: number) => void;
   resetDemoState: () => void;
 }
 
 const FloorPulseContext = createContext<FloorPulseContextValue | null>(null);
 
+const VALID_TABS: WorkspaceTab[] = ['home', 'map', 'workhub', 'commute', 'mindmap', 'safety'];
+
+function readInitialTab(): WorkspaceTab {
+  if (typeof window === 'undefined') return 'home';
+  const hashTab = window.location.hash.replace(/^#/, '') as WorkspaceTab;
+  if (VALID_TABS.includes(hashTab)) return hashTab;
+  try {
+    const saved = window.sessionStorage.getItem('fp_active_tab') as WorkspaceTab | null;
+    if (saved && VALID_TABS.includes(saved)) return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'home';
+}
+
+function readInitialChatChannel(fallbackId: string): string {
+  if (typeof window === 'undefined') return fallbackId;
+  try {
+    return window.sessionStorage.getItem('fp_active_chat_id') || fallbackId;
+  } catch {
+    return fallbackId;
+  }
+}
+
 export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<PersistedFloorPulseState>(() => loadPersistedState());
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('home');
+  const [activeTab, setActiveTabState] = useState<WorkspaceTab>(() => readInitialTab());
+  const [activeChatChannelId, setActiveChatChannelIdState] = useState<string>(() =>
+    readInitialChatChannel(state.channels[0]?.id ?? 'ch-cloud-sec'),
+  );
+
+  const setActiveTab = (tab: WorkspaceTab) => {
+    setActiveTabState(tab);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('fp_active_tab', tab);
+        window.history.replaceState(null, '', `#${tab}`);
+      } catch {
+        // Ignore storage/history errors
+      }
+    }
+  };
+
+  const setActiveChatChannelId = (channelId: string) => {
+    setActiveChatChannelIdState(channelId);
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('fp_active_chat_id', channelId);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+  const [quickChatPeer, setQuickChatPeer] = useState<{
+    colleagueId: string;
+    sharedTopic: string;
+  } | null>(null);
   const [cloudSyncedAt, setCloudSyncedAt] = useState<string | null>(null);
   const [lastServerWipeReceipt, setLastServerWipeReceipt] = useState<string | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -256,6 +343,7 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ...prev,
       lastDistanceMeters: 420,
       geofence: disconnectOutsideOffice(prev.geofence),
+      shiftSession: recordCampusExit(prev.shiftSession),
     }));
     // Real server-side DynamoDB DeleteItem when signed in with Cognito
     void wipeCloudPresence().then((res) => {
@@ -279,6 +367,7 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         ...prev,
         lastDistanceMeters: 12,
         geofence: nextGeo,
+        shiftSession: recordCampusEntry(prev.shiftSession),
       };
     });
   };
@@ -310,8 +399,144 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       ...prev,
       lastDistanceMeters: result.distanceMeters,
       geofence: result.nextState,
+      shiftSession: result.insidePerimeter
+        ? recordCampusEntry(prev.shiftSession)
+        : recordCampusExit(prev.shiftSession),
     }));
     return { inside: result.insidePerimeter, distanceMeters: result.distanceMeters };
+  };
+
+  const punchOutShift = () =>
+    setState((prev) => ({ ...prev, shiftSession: manualPunchOut(prev.shiftSession) }));
+
+  const toggleAutoCheckIn = () =>
+    setState((prev) => ({
+      ...prev,
+      shiftSession: {
+        ...prev.shiftSession,
+        autoCheckInEnabled: !prev.shiftSession.autoCheckInEnabled,
+      },
+    }));
+
+  const simulateMidnightAutoPunch = () =>
+    setState((prev) => ({
+      ...prev,
+      shiftSession: reconcileMidnightPunchOut(prev.shiftSession, new Date(), true),
+    }));
+
+  const blindKpiMatches = findBlindTopicMatches(
+    state.myCoLearnTopics,
+    state.optedInCoLearnTopicIds,
+  );
+
+  const toggleCoLearnOptIn = (topicId: string) =>
+    setState((prev) => {
+      const exists = prev.optedInCoLearnTopicIds.includes(topicId);
+      return {
+        ...prev,
+        optedInCoLearnTopicIds: exists
+          ? prev.optedInCoLearnTopicIds.filter((id) => id !== topicId)
+          : [...prev.optedInCoLearnTopicIds, topicId],
+      };
+    });
+
+  const toggleMyCoLearnTopic = (topic: CoLearnTopic) =>
+    setState((prev) => {
+      const exists = prev.myCoLearnTopics.some((t) => t.id === topic.id);
+      return {
+        ...prev,
+        myCoLearnTopics: exists
+          ? prev.myCoLearnTopics.filter((t) => t.id !== topic.id)
+          : [...prev.myCoLearnTopics, topic],
+        optedInCoLearnTopicIds: exists
+          ? prev.optedInCoLearnTopicIds.filter((id) => id !== topic.id)
+          : prev.optedInCoLearnTopicIds,
+      };
+    });
+
+  const openQuickChat = (colleagueId: string, sharedTopic: string) =>
+    setQuickChatPeer({ colleagueId, sharedTopic });
+
+  const closeQuickChat = () => setQuickChatPeer(null);
+
+  const openDirectChatWithColleague = (colleague: {
+    id: string;
+    name: string;
+    role: string;
+    floorId: string;
+  }) => {
+    const existing = state.channels.find(
+      (c) => c.kind === 'DM' && c.name.toLowerCase() === colleague.name.toLowerCase(),
+    );
+    const targetId = existing ? existing.id : `dm-${colleague.id}`;
+    if (!existing) {
+      setState((prev) => ({
+        ...prev,
+        channels: [
+          ...prev.channels,
+          {
+            id: targetId,
+            kind: 'DM',
+            name: colleague.name,
+            topic: `${colleague.role} · ${colleague.floorId}`,
+            membersCount: 2,
+            unread: 0,
+            bridgeTarget: 'NONE',
+          },
+        ],
+      }));
+    } else {
+      setState((prev) => ({
+        ...prev,
+        channels: prev.channels.map((c) => (c.id === targetId ? { ...c, unread: 0 } : c)),
+      }));
+    }
+    setActiveChatChannelId(targetId);
+    setActiveTab('workhub');
+  };
+
+  const joinCoLearnStudyGroup = (topicId: string, topicLabel: string, memberCount: number) => {
+    const channelId = `grp-${topicId}`;
+    const slug = topicLabel
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 22);
+    const existing = state.channels.find((c) => c.id === channelId);
+    if (!existing) {
+      setState((prev) => ({
+        ...prev,
+        channels: [
+          {
+            id: channelId,
+            kind: 'GROUP',
+            name: `#colearn-${slug}`,
+            topic: `Opt-in Blind KPI Study Pod · ${topicLabel}`,
+            membersCount: memberCount + 1,
+            unread: 0,
+            bridgeTarget: 'NONE',
+          },
+          ...prev.channels,
+        ],
+        messages: [
+          ...prev.messages,
+          {
+            id: `msg-join-${Date.now()}`,
+            channelId,
+            senderName: 'Priya Nair',
+            senderInitials: 'PN',
+            plaintext: `Welcome to the ${topicLabel} study pod! We meet at Floor 4 Coffee Lounge at 4 PM — jump in anytime.`,
+            ciphertextPreview: 'c4a81f90e2b73d51a6c8e0f491b2d7a3',
+            ivHex: '7f2e9c41a0b85d36e1c4a902',
+            bridgedTo: null,
+            sentAtIso: new Date().toISOString(),
+          },
+        ],
+      }));
+    }
+    setQuickChatPeer(null);
+    setActiveChatChannelId(channelId);
+    setActiveTab('workhub');
   };
 
   const setBeacons: React.Dispatch<React.SetStateAction<CultureBeaconItem[]>> = (updater) =>
@@ -452,6 +677,22 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         isCloudLive: isCloudApiConfigured(),
         cloudSyncedAt,
         lastServerWipeReceipt,
+        shiftSession: state.shiftSession,
+        punchOutShift,
+        toggleAutoCheckIn,
+        simulateMidnightAutoPunch,
+        myCoLearnTopics: state.myCoLearnTopics,
+        optedInCoLearnTopicIds: state.optedInCoLearnTopicIds,
+        blindKpiMatches,
+        toggleCoLearnOptIn,
+        toggleMyCoLearnTopic,
+        quickChatPeer,
+        openQuickChat,
+        closeQuickChat,
+        activeChatChannelId,
+        setActiveChatChannelId,
+        openDirectChatWithColleague,
+        joinCoLearnStudyGroup,
         resetDemoState,
       }}
     >

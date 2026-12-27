@@ -40,6 +40,7 @@ import {
 } from '../engine/pathfinding';
 import type { PresenceStatus } from '../services/amplifyClient';
 import { useFloorPulse } from '../state/FloorPulseStore';
+import { QuickMapChatDrawer } from './QuickMapChatDrawer';
 
 const TILE_PX = 36;
 const SVG_W = GRID_COLS * TILE_PX;
@@ -61,6 +62,12 @@ const STATUS_META: Record<
     color: '#ef4444',
     bg: 'rgba(239, 68, 68, 0.14)',
     ring: '#ef4444',
+  },
+  QUIET_RECHARGE: {
+    label: 'Quiet Break · No Chat',
+    color: '#a78bfa',
+    bg: 'rgba(167, 139, 250, 0.16)',
+    ring: '#a78bfa',
   },
   COFFEE: {
     label: 'Coffee Gupshup',
@@ -202,6 +209,7 @@ const OfficeAvatar: React.FC<{
 const SELF_STATUS_CHOICES: Array<{ id: PresenceStatus; label: string }> = [
   { id: 'OPEN', label: 'Open' },
   { id: 'DEEP_FOCUS', label: 'Deep Focus' },
+  { id: 'QUIET_RECHARGE', label: 'Quiet Break (No Chat)' },
   { id: 'COFFEE', label: 'Coffee' },
   { id: 'TREATS', label: 'Treats' },
   { id: 'CARPOOL', label: 'Carpool' },
@@ -220,8 +228,30 @@ export const OfficeMapCanvas: React.FC = () => {
     updateDeskCoords,
     enterOfficeGeofence,
     setActiveTab,
+    setActiveChatChannelId,
+    setBeacons,
+    session,
+    openDirectChatWithColleague,
+    joinCoLearnStudyGroup,
+    blindKpiMatches,
+    toggleCoLearnOptIn,
+    openQuickChat,
   } = useFloorPulse();
   const grid = useMemo(() => buildOfficeGrid(), []);
+
+  const matchedPeerTopicMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of blindKpiMatches) {
+      for (const peerId of m.mutuallyRevealedPeerIds) {
+        if (!map.has(peerId)) {
+          map.set(peerId, m.topicLabel);
+        }
+      }
+    }
+    return map;
+  }, [blindKpiMatches]);
+
+  const primaryMatch = blindKpiMatches[0] ?? null;
 
   const [activeFloor, setActiveFloor] = useState<FloorId>(userFloor);
   const [query, setQuery] = useState('');
@@ -230,7 +260,26 @@ export const OfficeMapCanvas: React.FC = () => {
   const [pingSentTo, setPingSentTo] = useState<string | null>(null);
   const [mapStyle, setMapStyle] = useState<'office' | 'blueprint'>('office');
   const [isWalking, setIsWalking] = useState(false);
+  const [activeWalkTarget, setActiveWalkTarget] = useState<GridPoint | null>(null);
   const [ridingLiftLabel, setRidingLiftLabel] = useState<string | null>(null);
+  const [strategyMeetingActive, setStrategyMeetingActive] = useState(false);
+
+  const liveColleagues = useMemo(
+    () =>
+      INITIAL_COLLEAGUES.map((c) =>
+        strategyMeetingActive && c.id === 'col-meera'
+          ? {
+              ...c,
+              floorId: 'F5' as FloorId,
+              roomId: 'strategy-room',
+              coords: { x: 9, y: 11 },
+              status: 'DEEP_FOCUS' as PresenceStatus,
+              statusNote: 'In Strategy Room 1:1 discussion (F5) — do not disturb',
+            }
+          : c,
+      ),
+    [strategyMeetingActive],
+  );
 
   const walkTimerRef = useRef<number | null>(null);
   const deskRef = useRef<GridPoint | null>(geofence.deskCoords);
@@ -242,6 +291,130 @@ export const OfficeMapCanvas: React.FC = () => {
     geofence.deskCoords !== null &&
     geofence.deskCoords.x === ELEVATOR_POINT.x &&
     (geofence.deskCoords.y === 6 || geofence.deskCoords.y === 7);
+
+  // Detect if avatar is standing inside an interactive room portal (e.g., Career Lounge -> KPI Board)
+  const currentRoomPortal = useMemo(() => {
+    if (!geofence.monitoringActive || !geofence.deskCoords || activeFloor !== userFloor) {
+      return null;
+    }
+    const { x, y } = geofence.deskCoords;
+    const room = OFFICE_ROOMS.find(
+      (r) =>
+        r.floorId === userFloor &&
+        x >= r.bounds.x &&
+        x < r.bounds.x + r.bounds.w &&
+        y >= r.bounds.y &&
+        y < r.bounds.y + r.bounds.h,
+    );
+    if (!room) return null;
+
+    type PortalAction =
+      | { kind: 'TAB'; tab: 'workhub' | 'commute' | 'mindmap' | 'safety'; channelId?: string }
+      | { kind: 'STRATEGY_1ON1' }
+      | { kind: 'SET_AURA'; status: PresenceStatus; note: string }
+      | { kind: 'DROP_BEACON'; beaconKind: 'COFFEE' | 'TREATS' | 'EVENT'; title: string; location: string };
+
+    const mapPortal = (
+      roomLabel: string,
+      ctaLabel: string,
+      action: PortalAction,
+    ) => ({ roomLabel, ctaLabel, action });
+
+    switch (room.id) {
+      case 'mentorship':
+        return mapPortal('Career Lounge', 'Open KPI Board & Mindmap', { kind: 'TAB', tab: 'mindmap' });
+      case 'strategy-room':
+        return mapPortal(
+          'Strategy Room',
+          strategyMeetingActive ? 'End 1:1 with Meera' : 'Schedule Manager 1:1 (Meera)',
+          { kind: 'STRATEGY_1ON1' },
+        );
+      case 'wellness':
+        return mapPortal(
+          'Wellness Room',
+          selfStatus === 'QUIET_RECHARGE' ? 'End Quiet Recharge' : 'Start Quiet Recharge (No Nudges)',
+          {
+            kind: 'SET_AURA',
+            status: selfStatus === 'QUIET_RECHARGE' ? 'OPEN' : 'QUIET_RECHARGE',
+            note:
+              selfStatus === 'QUIET_RECHARGE'
+                ? 'Refreshed from Wellness Room — open on campus'
+                : 'Recharging in Floor 5 Wellness Room — please do not nudge',
+          },
+        );
+      case 'townhall':
+        return mapPortal('Townhall Stage', 'Broadcast Townhall Event', {
+          kind: 'DROP_BEACON',
+          beaconKind: 'EVENT',
+          title: 'Live Campus Townhall & Q&A on Floor 5 Stage!',
+          location: 'Townhall Stage (F5)',
+        });
+      case 'terrace':
+        return mapPortal('Terrace Deck', 'Ping Terrace Chai Walk', {
+          kind: 'DROP_BEACON',
+          beaconKind: 'COFFEE',
+          title: '10-min Fresh Air & Chai Walk on Floor 5 Terrace',
+          location: 'Terrace Deck (F5)',
+        });
+      case 'exec-suite':
+        return mapPortal('VP & Staff Eng', 'Open Promotion Mindmap', { kind: 'TAB', tab: 'mindmap' });
+      case 'cab-bay':
+        return mapPortal('Safe Cab Bay', 'Open Safe Commute & OTP', { kind: 'TAB', tab: 'commute' });
+      case 'security-desk':
+      case 'people-ops':
+        return mapPortal(room.shortLabel, 'Open Safety Shield', { kind: 'TAB', tab: 'safety' });
+      case 'it-desk':
+        return mapPortal('IT Helpdesk', 'Open IT Support Chat', {
+          kind: 'TAB',
+          tab: 'workhub',
+          channelId: 'ch-cloud-sec',
+        });
+      case 'chai-bar':
+        return mapPortal('Chai & Bakery', 'Set Coffee Break Aura', {
+          kind: 'SET_AURA',
+          status: 'COFFEE',
+          note: 'Grabbing chai at Floor 1 Chai & Bakery — join in!',
+        });
+      case 'cloud-sec':
+        return mapPortal('Cloud Sec Pod', 'Open #floor-4-cloud-sec', {
+          kind: 'TAB',
+          tab: 'workhub',
+          channelId: 'ch-cloud-sec',
+        });
+      case 'war-room':
+        return mapPortal('Glass War Room', 'Open Sprint & Jira Hub', {
+          kind: 'TAB',
+          tab: 'workhub',
+          channelId: 'ch-sprint-jira',
+        });
+      case 'pantry':
+        return mapPortal('Pantry Treats', 'Drop Sweets Beacon', {
+          kind: 'DROP_BEACON',
+          beaconKind: 'TREATS',
+          title: 'Fresh snacks & sweets available at Floor 4 Pantry!',
+          location: 'Pantry Treats (F4)',
+        });
+      case 'coffee-lounge':
+        return mapPortal(
+          'Coffee Gupshup',
+          selfStatus === 'QUIET_RECHARGE' ? 'Open to Chat Again' : 'Chill Quietly (No Nudges)',
+          {
+            kind: 'SET_AURA',
+            status: selfStatus === 'QUIET_RECHARGE' ? 'COFFEE' : 'QUIET_RECHARGE',
+            note:
+              selfStatus === 'QUIET_RECHARGE'
+                ? 'Open for coffee gupshup on Floor 4'
+                : 'Chilling at Coffee Lounge — quiet break, no nudges right now',
+          },
+        );
+      case 'product-bay':
+        return mapPortal('Product & UX', 'Open Team Quests', { kind: 'TAB', tab: 'mindmap' });
+      case 'focus-pods':
+        return mapPortal('Quiet Focus Pods', 'Open Focus Coach', { kind: 'TAB', tab: 'mindmap' });
+      default:
+        return null;
+    }
+  }, [geofence.monitoringActive, geofence.deskCoords, activeFloor, userFloor, strategyMeetingActive, selfStatus]);
 
   const stopWalking = useCallback(() => {
     if (walkTimerRef.current !== null) {
@@ -265,6 +438,7 @@ export const OfficeMapCanvas: React.FC = () => {
 
       const computed = findShortestPath(grid, deskRef.current, target);
       if (computed.path.length <= 1) {
+        setActiveWalkTarget(null);
         if (onArrive) onArrive();
         return;
       }
@@ -273,10 +447,12 @@ export const OfficeMapCanvas: React.FC = () => {
       const steps = computed.path.slice(1);
       let idx = 0;
       setIsWalking(true);
+      setActiveWalkTarget(target);
 
       walkTimerRef.current = window.setInterval(() => {
         if (idx >= steps.length) {
           stopWalking();
+          setActiveWalkTarget(null);
           if (onArrive) onArrive();
           return;
         }
@@ -366,7 +542,7 @@ export const OfficeMapCanvas: React.FC = () => {
 
   const filteredColleagues = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return INITIAL_COLLEAGUES.filter((c) => {
+    return liveColleagues.filter((c) => {
       if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
       if (!q) return true;
       const room = OFFICE_ROOMS.find((r) => r.id === c.roomId);
@@ -383,24 +559,30 @@ export const OfficeMapCanvas: React.FC = () => {
   }, [query, statusFilter]);
 
   const floorColleagues = useMemo(
-    () => INITIAL_COLLEAGUES.filter((c) => c.floorId === activeFloor),
-    [activeFloor],
+    () => liveColleagues.filter((c) => c.floorId === activeFloor),
+    [activeFloor, liveColleagues],
   );
 
   const selectedColleague: ColleaguePin | null = useMemo(() => {
     return (
       filteredColleagues.find((c) => c.id === selectedId) ??
-      INITIAL_COLLEAGUES.find((c) => c.id === selectedId) ??
+      liveColleagues.find((c) => c.id === selectedId) ??
       filteredColleagues[0] ??
       null
     );
-  }, [filteredColleagues, selectedId]);
+  }, [filteredColleagues, selectedId, liveColleagues]);
 
   const isCrossFloor = selectedColleague !== null && selectedColleague.floorId !== userFloor;
 
-  // Compute A* path for the currently viewed floor (supports seamless cross-floor elevator handoff!)
+  // Compute A* path for the currently viewed floor (prioritizes active walk destination, clears on arrival)
   const route = useMemo(() => {
-    if (!geofence.monitoringActive || !geofence.deskCoords || !selectedColleague) {
+    if (!geofence.monitoringActive || !geofence.deskCoords) {
+      return { path: [], steps: 0, distanceMeters: 0, etaSeconds: 0 };
+    }
+    if (activeWalkTarget && activeFloor === userFloor) {
+      return findShortestPath(grid, geofence.deskCoords, activeWalkTarget);
+    }
+    if (!selectedColleague) {
       return { path: [], steps: 0, distanceMeters: 0, etaSeconds: 0 };
     }
     if (selectedColleague.floorId === userFloor && activeFloor === userFloor) {
@@ -413,7 +595,16 @@ export const OfficeMapCanvas: React.FC = () => {
       return findShortestPath(grid, ELEVATOR_POINT, selectedColleague.coords);
     }
     return { path: [], steps: 0, distanceMeters: 0, etaSeconds: 0 };
-  }, [grid, geofence.monitoringActive, geofence.deskCoords, selectedColleague, activeFloor, isCrossFloor, userFloor]);
+  }, [
+    grid,
+    geofence.monitoringActive,
+    geofence.deskCoords,
+    activeWalkTarget,
+    selectedColleague,
+    activeFloor,
+    isCrossFloor,
+    userFloor,
+  ]);
 
   const routePointsAttr = useMemo(() => {
     return route.path
@@ -424,9 +615,19 @@ export const OfficeMapCanvas: React.FC = () => {
   const handleSelectColleague = (col: ColleaguePin) => {
     setSelectedId(col.id);
     setActiveFloor(col.floorId);
+    const sharedTopic = matchedPeerTopicMap.get(col.id);
+    if (sharedTopic) {
+      openQuickChat(col.id, sharedTopic);
+    }
   };
 
   const handleTileClick = (pt: GridPoint) => {
+    const colleagueAtTile = floorColleagues.find(
+      (c) => Math.abs(c.coords.x - pt.x) <= 1 && Math.abs(c.coords.y - pt.y) <= 1,
+    );
+    if (colleagueAtTile) {
+      setSelectedId(colleagueAtTile.id);
+    }
     walkToPoint(pt);
   };
 
@@ -440,6 +641,94 @@ export const OfficeMapCanvas: React.FC = () => {
 
   return (
     <section aria-label="Interactive multi-floor corporate office map" className="space-y-5">
+      {/* Zero-Disclosure Blind KPI Co-Learn Notification Strip */}
+      {primaryMatch && (
+        <div
+          className="rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+          style={{
+            background: primaryMatch.isUserOptedIn
+              ? 'rgba(245, 158, 11, 0.1)'
+              : 'rgba(34, 211, 238, 0.08)',
+            borderColor: primaryMatch.isUserOptedIn
+              ? 'rgba(245, 158, 11, 0.45)'
+              : 'rgba(34, 211, 238, 0.35)',
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+            {!primaryMatch.isUserOptedIn ? (
+              <span>
+                <strong style={{ color: 'var(--fp-text)' }}>Blind KPI Match:</strong>{' '}
+                <span className="font-mono text-cyan-400">
+                  {primaryMatch.anonymousMatchCount} teammates
+                </span>{' '}
+                share your private goal (<strong>{primaryMatch.topicLabel}</strong>) &middot;{' '}
+                <span className="font-mono text-[11px] opacity-75">
+                  SHA-256 #{primaryMatch.hashPrefix} · raw KPIs hidden
+                </span>
+              </span>
+            ) : (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <strong className="text-amber-400">Co-Learn Unlocked:</strong>
+                <span>Click on the map or tap to chat:</span>
+                {primaryMatch.mutuallyRevealedPeerIds.map((pid) => {
+                  const peer = INITIAL_COLLEAGUES.find((c) => c.id === pid);
+                  if (!peer) return null;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => handleSelectColleague(peer)}
+                      className="fp-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-semibold"
+                      style={{
+                        background: 'var(--fp-surface)',
+                        borderColor: 'rgba(245, 158, 11, 0.45)',
+                        color: 'var(--fp-text)',
+                      }}
+                    >
+                      <span>{peer.name}</span>
+                      <span className="font-mono text-[10px] opacity-70">({peer.floorId})</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() =>
+                    joinCoLearnStudyGroup(
+                      primaryMatch.topicId,
+                      primaryMatch.topicLabel,
+                      primaryMatch.mutuallyRevealedPeerIds.length,
+                    )
+                  }
+                  className="fp-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-semibold text-cyan-400"
+                  style={{
+                    background: 'rgba(34, 211, 238, 0.12)',
+                    borderColor: 'rgba(34, 211, 238, 0.45)',
+                  }}
+                >
+                  Join Study Group ({primaryMatch.mutuallyRevealedPeerIds.length} in pod)
+                </button>
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => toggleCoLearnOptIn(primaryMatch.topicId)}
+            className="fp-btn px-3 py-1 rounded-md text-xs font-semibold border whitespace-nowrap shrink-0"
+            style={{
+              background: primaryMatch.isUserOptedIn ? 'transparent' : 'var(--fp-surface)',
+              borderColor: primaryMatch.isUserOptedIn
+                ? 'var(--fp-border)'
+                : 'rgba(34, 211, 238, 0.5)',
+              color: primaryMatch.isUserOptedIn ? 'var(--fp-text-muted)' : 'var(--fp-cyan)',
+            }}
+          >
+            {primaryMatch.isUserOptedIn ? 'Hide Match' : 'Open to Collaborate'}
+          </button>
+        </div>
+      )}
+
       {/* Search + Status Filter Toolbar */}
       <div className="fp-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
@@ -985,20 +1274,54 @@ export const OfficeMapCanvas: React.FC = () => {
                 const meta = STATUS_META[col.status];
                 const isSelected = selectedColleague?.id === col.id;
                 const isVisible = filteredColleagues.some((f) => f.id === col.id);
+                const sharedTopic = matchedPeerTopicMap.get(col.id);
 
                 return (
-                  <OfficeAvatar
-                    key={col.id}
-                    cx={cx}
-                    cy={cy}
-                    label={col.name.split(' ')[0]}
-                    shirtColor={col.avatarGradient[0]}
-                    hairColor={HAIR_COLORS[idx % HAIR_COLORS.length]}
-                    statusColor={meta.color}
-                    isSelected={isSelected}
-                    opacity={isVisible ? 1 : 0.3}
-                    onClick={() => setSelectedId(col.id)}
-                  />
+                  <g key={col.id}>
+                    {sharedTopic && (
+                      <g transform={`translate(${cx}, ${cy})`} className="pointer-events-none">
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r="22"
+                          fill="rgba(245, 158, 11, 0.14)"
+                          stroke="#f59e0b"
+                          strokeWidth="1.8"
+                          strokeDasharray="4 3"
+                        />
+                        <rect
+                          x="-24"
+                          y="-33"
+                          width="48"
+                          height="12"
+                          rx="6"
+                          fill="#f59e0b"
+                        />
+                        <text
+                          x="0"
+                          y="-24.5"
+                          textAnchor="middle"
+                          fontSize="7"
+                          fontWeight="800"
+                          fill="#050814"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          CO-LEARN
+                        </text>
+                      </g>
+                    )}
+                    <OfficeAvatar
+                      cx={cx}
+                      cy={cy}
+                      label={col.name.split(' ')[0]}
+                      shirtColor={col.avatarGradient[0]}
+                      hairColor={HAIR_COLORS[idx % HAIR_COLORS.length]}
+                      statusColor={meta.color}
+                      isSelected={isSelected}
+                      opacity={isVisible ? 1 : 0.3}
+                      onClick={() => handleSelectColleague(col)}
+                    />
+                  </g>
                 );
               })}
 
@@ -1067,6 +1390,60 @@ export const OfficeMapCanvas: React.FC = () => {
                   />
                 )}
             </svg>
+
+            {/* In-Game Interactive Room Portal (e.g., Career Lounge -> Open KPI Board) */}
+            {currentRoomPortal && !isInElevator && !ridingLiftLabel && (
+              <div
+                className="absolute bottom-3 left-3 p-2.5 pl-3.5 rounded-xl border backdrop-blur-md shadow-xl flex items-center gap-3"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+                  borderColor: 'rgba(34, 211, 238, 0.5)',
+                }}
+              >
+                <span className="text-xs font-mono" style={{ color: 'var(--fp-text-muted)' }}>
+                  In <strong style={{ color: 'var(--fp-text)' }}>{currentRoomPortal.roomLabel}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const act = currentRoomPortal.action;
+                    if (act.kind === 'STRATEGY_1ON1') {
+                      const next = !strategyMeetingActive;
+                      setStrategyMeetingActive(next);
+                      updateSelfPresence(
+                        next ? 'DEEP_FOCUS' : 'OPEN',
+                        next
+                          ? 'In Strategy Room 1:1 with Meera Iyer (F5)'
+                          : 'Finished Strategy Room 1:1 — open on campus',
+                      );
+                    } else if (act.kind === 'SET_AURA') {
+                      updateSelfPresence(act.status, act.note);
+                    } else if (act.kind === 'DROP_BEACON') {
+                      setBeacons((prev) => [
+                        {
+                          id: `beacon-room-${Date.now()}`,
+                          kind: act.beaconKind,
+                          title: act.title,
+                          location: act.location,
+                          hostName: session.userName,
+                          startsIn: 'Now',
+                          attendees: [session.userName],
+                        },
+                        ...prev,
+                      ]);
+                      const el = document.getElementById('culture-beacons');
+                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    } else if (act.kind === 'TAB') {
+                      if (act.channelId) setActiveChatChannelId(act.channelId);
+                      setActiveTab(act.tab);
+                    }
+                  }}
+                  className="fp-btn fp-pill-cta px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
+                >
+                  {currentRoomPortal.ctaLabel} &rarr;
+                </button>
+              </div>
+            )}
 
             {/* In-Game Elevator Floor Picker (Appears when avatar steps into LIFT F1-F5 or during lift ride) */}
             {(isInElevator || ridingLiftLabel) && geofence.monitoringActive && (
@@ -1277,7 +1654,19 @@ export const OfficeMapCanvas: React.FC = () => {
               </div>
 
               <div className="pt-1 flex gap-2">
-                {selectedColleague.status === 'DEEP_FOCUS' ? (
+                {selectedColleague.status === 'QUIET_RECHARGE' ? (
+                  <div
+                    className="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5"
+                    style={{
+                      borderColor: 'rgba(167, 139, 250, 0.45)',
+                      background: 'rgba(167, 139, 250, 0.12)',
+                      color: '#c4b5fd',
+                    }}
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    Quiet Break · Do Not Nudge
+                  </div>
+                ) : selectedColleague.status === 'DEEP_FOCUS' ? (
                   <button
                     type="button"
                     onClick={() => handleSendPing(selectedColleague)}
@@ -1330,7 +1719,7 @@ export const OfficeMapCanvas: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('workhub')}
+                  onClick={() => openDirectChatWithColleague(selectedColleague)}
                   aria-label={`Open encrypted chat with ${selectedColleague.name}`}
                   className="fp-btn px-3 py-2.5 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5 shrink-0"
                   style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
@@ -1399,6 +1788,15 @@ export const OfficeMapCanvas: React.FC = () => {
           </div>
         </div>
       </div>
+      <QuickMapChatDrawer
+        onRouteToPeer={(peerId) => {
+          const target = INITIAL_COLLEAGUES.find((c) => c.id === peerId);
+          if (target) {
+            setSelectedId(target.id);
+            setActiveFloor(target.floorId);
+          }
+        }}
+      />
     </section>
   );
 };

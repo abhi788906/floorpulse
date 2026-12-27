@@ -3,8 +3,11 @@ import {
   advanceJiraStatus,
   decryptChatMessage,
   encryptChatMessage,
+  filterMessagesByHistoryAccess,
   generateChannelAesKey,
+  INITIAL_MESSAGES,
   isValidIntegrationWebhook,
+  resolveHistoryCutoffIso,
   summarizeReactions,
   toggleUserReaction,
 } from '../../src/engine/chatCrypto';
@@ -52,5 +55,33 @@ describe('E2EE Team Chat (Web Crypto AES-256-GCM) & Integrations', () => {
     // Clicking the same emoji again toggles it off
     const r4 = toggleUserReaction(r3, 'Abhishek Gupta', '🚀');
     expect(summarizeReactions(r4)).toEqual([{ emoji: '🚀', count: 1 }]);
+  });
+
+  it('enforces inviter-controlled group chat history visibility (NONE_FROM_NOW, LAST_24H, ALL_HISTORY, CUSTOM_SINCE)', () => {
+    const now = new Date('2026-12-28T10:00:00.000Z');
+    const oldMsg = { ...INITIAL_MESSAGES[0], id: 'old', sentAtIso: '2026-12-25T10:00:00.000Z' };
+    const recentMsg = { ...INITIAL_MESSAGES[0], id: 'recent', sentAtIso: '2026-12-28T06:00:00.000Z' };
+    const futureMsg = { ...INITIAL_MESSAGES[0], id: 'new', sentAtIso: '2026-12-28T10:05:00.000Z' };
+    const list = [oldMsg, recentMsg, futureMsg];
+
+    const noneCutoff = resolveHistoryCutoffIso('NONE_FROM_NOW', now);
+    expect(filterMessagesByHistoryAccess(list, noneCutoff).map((m) => m.id)).toEqual(['new']);
+
+    const dayCutoff = resolveHistoryCutoffIso('LAST_24H', now);
+    expect(filterMessagesByHistoryAccess(list, dayCutoff).map((m) => m.id)).toEqual(['recent', 'new']);
+
+    const allCutoff = resolveHistoryCutoffIso('ALL_HISTORY', now);
+    expect(allCutoff).toBeNull();
+    expect(filterMessagesByHistoryAccess(list, allCutoff).map((m) => m.id)).toEqual([
+      'old',
+      'recent',
+      'new',
+    ]);
+
+    const customCutoff = resolveHistoryCutoffIso('CUSTOM_SINCE', now, '2026-12-27T00:00:00.000Z');
+    expect(filterMessagesByHistoryAccess(list, customCutoff).map((m) => m.id)).toEqual([
+      'recent',
+      'new',
+    ]);
   });
 });

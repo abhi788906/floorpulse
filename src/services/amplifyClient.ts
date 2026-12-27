@@ -3,6 +3,7 @@ export type WorkspaceTab = 'home' | 'map' | 'workhub' | 'commute' | 'mindmap' | 
 export type PresenceStatus =
   | 'OPEN'
   | 'DEEP_FOCUS'
+  | 'QUIET_RECHARGE'
   | 'COFFEE'
   | 'TREATS'
   | 'CARPOOL'

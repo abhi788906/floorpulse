@@ -34,6 +34,12 @@ import {
   type JiraTicket,
 } from '../engine/chatCrypto';
 import { DEFAULT_CAMPUS_PERIMETER } from '../engine/geofence';
+import {
+  createInitialShiftSession,
+  reconcileMidnightPunchOut,
+  type AttendanceShiftSession,
+} from '../engine/attendanceSession';
+import { PRESET_COLEARN_TOPICS, type CoLearnTopic } from '../engine/kpiMatcher';
 import type { FloorId } from '../data/officeFloorplan';
 
 export const STORAGE_KEY = 'floorpulse_persisted_state_v1';
@@ -61,6 +67,9 @@ export interface PersistedFloorPulseState {
   messages: ChatMessage[];
   jiraTickets: JiraTicket[];
   integrations: AppIntegration[];
+  shiftSession: AttendanceShiftSession;
+  myCoLearnTopics: CoLearnTopic[];
+  optedInCoLearnTopicIds: string[];
 }
 
 export function isValidCorporateEmail(email: string): boolean {
@@ -97,6 +106,9 @@ export function createDefaultPersistedState(): PersistedFloorPulseState {
     messages: INITIAL_MESSAGES,
     jiraTickets: INITIAL_JIRA_TICKETS,
     integrations: INITIAL_INTEGRATIONS,
+    shiftSession: createInitialShiftSession(),
+    myCoLearnTopics: [PRESET_COLEARN_TOPICS[0], PRESET_COLEARN_TOPICS[1]],
+    optedInCoLearnTopicIds: [],
   };
 }
 
@@ -133,9 +145,23 @@ export function parsePersistedState(raw: string | null): PersistedFloorPulseStat
       quests: Array.isArray(parsed.quests) ? parsed.quests : defaults.quests,
       safetyReports: Array.isArray(parsed.safetyReports) ? parsed.safetyReports : [],
       channels: Array.isArray(parsed.channels) ? parsed.channels : defaults.channels,
-      messages: Array.isArray(parsed.messages) ? parsed.messages : defaults.messages,
+      messages:
+        Array.isArray(parsed.messages) &&
+        parsed.messages.length > 0 &&
+        !parsed.messages.every((m) => m.plaintext.startsWith('[Encrypted payload'))
+          ? parsed.messages
+          : defaults.messages,
       jiraTickets: Array.isArray(parsed.jiraTickets) ? parsed.jiraTickets : defaults.jiraTickets,
       integrations: Array.isArray(parsed.integrations) ? parsed.integrations : defaults.integrations,
+      shiftSession: parsed.shiftSession
+        ? reconcileMidnightPunchOut({ ...defaults.shiftSession, ...parsed.shiftSession })
+        : defaults.shiftSession,
+      myCoLearnTopics: Array.isArray(parsed.myCoLearnTopics)
+        ? parsed.myCoLearnTopics
+        : defaults.myCoLearnTopics,
+      optedInCoLearnTopicIds: Array.isArray(parsed.optedInCoLearnTopicIds)
+        ? parsed.optedInCoLearnTopicIds
+        : [],
     };
   } catch {
     return defaults;
@@ -170,11 +196,7 @@ export function sanitizeStateForLocalStorage(
       liveShareUrl: '',
     },
     safetyReports: [],
-    messages: state.messages.map((m) => ({
-      ...m,
-      plaintext: '[Encrypted payload — ciphertext stored only]',
-      replyTo: m.replyTo ? { ...m.replyTo, snippet: '[Encrypted]' } : null,
-    })),
+    messages: [],
   };
 }
 

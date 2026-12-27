@@ -8,17 +8,22 @@ import {
   Send,
   Share2,
   Smile,
+  UserPlus,
   X,
 } from 'lucide-react';
 import {
   CURATED_GIFS,
   encryptChatMessage,
+  filterMessagesByHistoryAccess,
   generateChannelAesKey,
+  resolveHistoryCutoffIso,
   summarizeReactions,
   toggleUserReaction,
   type ChatChannel,
   type ChatMessage,
+  type HistorySharePolicy,
 } from '../engine/chatCrypto';
+import { INITIAL_COLLEAGUES } from '../data/officeFloorplan';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 const QUICK_REACTIONS = ['👍', '🚀', '☕', '❤️'];
@@ -40,9 +45,10 @@ export const TeamChatPanel: React.FC = () => {
     messages,
     setMessages,
     jiraTickets,
+    activeChatChannelId,
+    setActiveChatChannelId,
   } = useFloorPulse();
 
-  const [activeChannelId, setActiveChannelId] = useState<string>(channels[0]?.id ?? 'ch-cloud-sec');
   const [chatSearch, setChatSearch] = useState('');
   const [chatFilter, setChatFilter] = useState<'ALL' | 'UNREAD' | 'GROUP' | 'DM'>('ALL');
   const [draft, setDraft] = useState('');
@@ -51,6 +57,11 @@ export const TeamChatPanel: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [showCiphertext, setShowCiphertext] = useState(false);
   const [typingLabel, setTypingLabel] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteeName, setInviteeName] = useState(INITIAL_COLLEAGUES[0]?.name ?? 'Priya Nair');
+  const [historyPolicy, setHistoryPolicy] = useState<HistorySharePolicy>('NONE_FROM_NOW');
+  const [customSince, setCustomSince] = useState('');
+  const [previewInviteeName, setPreviewInviteeName] = useState<string | null>(null);
   const keyRef = useRef<CryptoKey | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -63,7 +74,20 @@ export const TeamChatPanel: React.FC = () => {
   }, []);
 
   const activeChannel: ChatChannel =
-    channels.find((c) => c.id === activeChannelId) ?? channels[0];
+    channels.find((c) => c.id === activeChatChannelId) ?? channels[0];
+
+  const activePeer = useMemo(
+    () =>
+      activeChannel.kind === 'DM'
+        ? INITIAL_COLLEAGUES.find(
+            (c) => c.name.toLowerCase() === activeChannel.name.toLowerCase(),
+          ) ?? null
+        : null,
+    [activeChannel],
+  );
+  const isPeerBusy =
+    activePeer?.status === 'DEEP_FOCUS' || activePeer?.status === 'QUIET_RECHARGE';
+  const isPeerQuiet = activePeer?.status === 'QUIET_RECHARGE';
 
   const filteredChannels = useMemo(() => {
     const q = chatSearch.trim().toLowerCase();
@@ -76,17 +100,80 @@ export const TeamChatPanel: React.FC = () => {
     });
   }, [channels, chatSearch, chatFilter]);
 
-  const channelMessages = useMemo(
-    () => messages.filter((m) => m.channelId === activeChannel.id),
-    [messages, activeChannel.id],
+  const previewInviteRecord = useMemo(
+    () =>
+      previewInviteeName
+        ? activeChannel.invitedMembers?.find((m) => m.memberName === previewInviteeName) ?? null
+        : null,
+    [activeChannel, previewInviteeName],
   );
+
+  const channelMessages = useMemo(() => {
+    const raw = messages.filter((m) => m.channelId === activeChannel.id);
+    if (previewInviteRecord) {
+      return filterMessagesByHistoryAccess(raw, previewInviteRecord.visibleSinceIso);
+    }
+    return raw;
+  }, [messages, activeChannel.id, previewInviteRecord]);
+
+  const handleGroupInviteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const now = new Date();
+    const visibleSinceIso = resolveHistoryCutoffIso(historyPolicy, now, customSince || null);
+    const policyLabel =
+      historyPolicy === 'NONE_FROM_NOW'
+        ? 'from now only (past messages hidden)'
+        : historyPolicy === 'LAST_24H'
+          ? 'last 24 hours'
+          : historyPolicy === 'ALL_HISTORY'
+            ? 'full chat history'
+            : `since ${new Date(visibleSinceIso ?? now.toISOString()).toLocaleString()}`;
+
+    setChannels((prev) =>
+      prev.map((c) =>
+        c.id === activeChannel.id
+          ? {
+              ...c,
+              membersCount: c.membersCount + 1,
+              invitedMembers: [
+                ...(c.invitedMembers ?? []).filter((m) => m.memberName !== inviteeName),
+                {
+                  memberName: inviteeName,
+                  invitedBy: session.userName,
+                  invitedAtIso: now.toISOString(),
+                  policy: historyPolicy,
+                  visibleSinceIso,
+                },
+              ],
+            }
+          : c,
+      ),
+    );
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `msg-inv-${Date.now()}`,
+        channelId: activeChannel.id,
+        senderName: session.userName,
+        senderInitials: session.userName.slice(0, 2).toUpperCase(),
+        plaintext: `Invited ${inviteeName} to ${activeChannel.name} · History access: ${policyLabel}.`,
+        ciphertextPreview: 'e8b12c40a7f93d61e205b8c4a1d97f32',
+        ivHex: '3a9c7e14b0f82d65c1e4a809',
+        bridgedTo: null,
+        sentAtIso: new Date(now.getTime() + 1000).toISOString(),
+      },
+    ]);
+
+    setInviteOpen(false);
+  };
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [channelMessages.length, activeChannel.id]);
 
   const handleSelectChannel = (id: string) => {
-    setActiveChannelId(id);
+    setActiveChatChannelId(id);
     setReplyingTo(null);
     setChannels((prev) => prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c)));
   };
@@ -152,8 +239,8 @@ export const TeamChatPanel: React.FC = () => {
     setReplyingTo(null);
     setGifPickerOpen(false);
 
-    // In Guest Sandbox mode only, show an explicitly labeled demo colleague ack on DMs
-    if (activeChannel.kind === 'DM' && session.mode === 'SANDBOX') {
+    // In Guest Sandbox mode only (and NEVER when colleague is Busy / Deep Focus), show labeled demo ack
+    if (activeChannel.kind === 'DM' && session.mode === 'SANDBOX' && !isPeerBusy) {
       const peerName = activeChannel.name;
       const peerInitials = peerName
         .split(' ')
@@ -354,23 +441,60 @@ export const TeamChatPanel: React.FC = () => {
                   background:
                     activeChannel.kind === 'GROUP'
                       ? 'linear-gradient(135deg, #06b6d4, #0284c7)'
-                      : 'linear-gradient(135deg, #10b981, #059669)',
+                      : isPeerBusy
+                        ? 'linear-gradient(135deg, #ef4444, #dc2626)'
+                        : 'linear-gradient(135deg, #10b981, #059669)',
                 }}
               >
                 {activeChannel.kind === 'GROUP' ? <Hash className="h-4 w-4" /> : activeChannel.name.slice(0, 2).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <div className="font-display font-bold text-sm truncate">{activeChannel.name}</div>
-                <div className="text-[11px] truncate" style={{ color: typingLabel ? '#34d399' : 'var(--fp-text-muted)' }}>
+                <div className="flex items-center gap-2">
+                  <span className="font-display font-bold text-sm truncate">
+                    {activeChannel.name}
+                  </span>
+                  {isPeerBusy && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-rose-500/20 text-rose-400 border border-rose-500/40 shrink-0">
+                      {isPeerQuiet ? 'Quiet Break · No Chat' : 'Busy · Deep Focus'}
+                    </span>
+                  )}
+                </div>
+                <div
+                  className="text-[11px] truncate"
+                  style={{
+                    color: isPeerBusy
+                      ? '#f87171'
+                      : typingLabel
+                        ? '#34d399'
+                        : 'var(--fp-text-muted)',
+                  }}
+                >
                   {typingLabel ??
                     (activeChannel.kind === 'DM'
-                      ? 'online · Floor 4 Office Wi-Fi'
+                      ? isPeerBusy
+                        ? `Busy · Deep Focus (${activePeer?.floorId ?? 'F4'}) — Async only`
+                        : `online · ${activePeer?.floorId ?? 'Floor 4'} Office Session`
                       : `${activeChannel.membersCount} participants · ${activeChannel.topic}`)}
                 </div>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
+              {activeChannel.kind === 'GROUP' && (
+                <button
+                  type="button"
+                  onClick={() => setInviteOpen((o) => !o)}
+                  className="fp-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border"
+                  style={{
+                    borderColor: inviteOpen ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                    color: inviteOpen ? 'var(--fp-cyan)' : 'var(--fp-text)',
+                  }}
+                >
+                  <UserPlus className="h-3 w-3 text-cyan-400" />
+                  Invite
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleCycleBridge}
@@ -404,6 +528,160 @@ export const TeamChatPanel: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Group Inviter History-Visibility Controls */}
+          {activeChannel.kind === 'GROUP' && inviteOpen && (
+            <form
+              onSubmit={handleGroupInviteSubmit}
+              className="px-4 py-3 border-b space-y-2.5 text-xs"
+              style={{
+                background: isDark ? 'rgba(9, 15, 32, 0.96)' : '#f8fafc',
+                borderColor: 'var(--fp-border)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong style={{ color: 'var(--fp-text)' }}>
+                  Invite to {activeChannel.name} (Inviter Controls History)
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => setInviteOpen(false)}
+                  className="text-[11px] opacity-70 hover:opacity-100"
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <select
+                  value={inviteeName}
+                  onChange={(e) => setInviteeName(e.target.value)}
+                  aria-label="Select colleague to invite"
+                  className="rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
+                  style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
+                >
+                  {INITIAL_COLLEAGUES.map((c) => (
+                    <option key={c.id} value={c.name} style={{ color: '#0f172a' }}>
+                      {c.name} ({c.floorId} · {c.role})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={historyPolicy}
+                  onChange={(e) => setHistoryPolicy(e.target.value as HistorySharePolicy)}
+                  aria-label="Select chat history visibility for invitee"
+                  className="rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
+                  style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
+                >
+                  <option value="NONE_FROM_NOW" style={{ color: '#0f172a' }}>
+                    From now only (hide past history)
+                  </option>
+                  <option value="LAST_24H" style={{ color: '#0f172a' }}>
+                    Share last 24 hours
+                  </option>
+                  <option value="ALL_HISTORY" style={{ color: '#0f172a' }}>
+                    Share full chat history
+                  </option>
+                  <option value="CUSTOM_SINCE" style={{ color: '#0f172a' }}>
+                    Custom start date &amp; time
+                  </option>
+                </select>
+              </div>
+
+              {historyPolicy === 'CUSTOM_SINCE' && (
+                <input
+                  type="datetime-local"
+                  required
+                  value={customSince}
+                  onChange={(e) => setCustomSince(e.target.value)}
+                  aria-label="Custom history visibility start date and time"
+                  className="w-full rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
+                  style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
+                />
+              )}
+
+              <div className="flex items-center justify-end">
+                <button
+                  type="submit"
+                  className="fp-btn fp-pill-cta px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+                >
+                  Send Group Invite
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Invitee History-Access Preview Bar (Lets inviter verify exact visibility) */}
+          {activeChannel.kind === 'GROUP' &&
+            activeChannel.invitedMembers &&
+            activeChannel.invitedMembers.length > 0 && (
+              <div
+                className="px-4 py-1.5 border-b flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                style={{
+                  background: 'rgba(34, 211, 238, 0.06)',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text-muted)',
+                }}
+              >
+                <span className="truncate">
+                  {previewInviteRecord
+                    ? `Viewing as ${previewInviteRecord.memberName} (history ${
+                        previewInviteRecord.visibleSinceIso
+                          ? `since ${new Date(previewInviteRecord.visibleSinceIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                          : 'all messages'
+                      })`
+                    : `Invited: ${activeChannel.invitedMembers.map((m) => m.memberName.split(' ')[0]).join(', ')}`}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {activeChannel.invitedMembers.map((m) => (
+                    <button
+                      key={m.memberName}
+                      type="button"
+                      onClick={() =>
+                        setPreviewInviteeName((curr) =>
+                          curr === m.memberName ? null : m.memberName,
+                        )
+                      }
+                      className="fp-btn px-2 py-0.5 rounded border font-mono text-[10px]"
+                      style={{
+                        borderColor:
+                          previewInviteeName === m.memberName
+                            ? 'var(--fp-cyan)'
+                            : 'var(--fp-border)',
+                        color:
+                          previewInviteeName === m.memberName
+                            ? 'var(--fp-cyan)'
+                            : 'var(--fp-text-muted)',
+                      }}
+                    >
+                      {previewInviteeName === m.memberName
+                        ? 'Exit Preview'
+                        : `Preview as ${m.memberName.split(' ')[0]}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+          {/* Busy / Deep Focus Respect Banner */}
+          {isPeerBusy && activePeer && (
+            <div
+              className="px-4 py-2 border-b text-xs flex items-center justify-between gap-2"
+              style={{
+                background: 'rgba(239, 68, 68, 0.12)',
+                borderColor: 'rgba(239, 68, 68, 0.35)',
+                color: '#fca5a5',
+              }}
+            >
+              <span>
+                <strong>
+                  {activePeer.name} is{' '}
+                  {isPeerQuiet ? 'on a Quiet Break (No Mood to Talk)' : 'Busy (Deep Focus)'}:
+                </strong>{' '}
+                {activePeer.statusNote} &middot; Notifications silenced — your message will wait as async.
+              </span>
+            </div>
+          )}
 
           {/* WhatsApp Message Bubbles Canvas */}
           <div className="flex-1 p-4 sm:p-5 space-y-3 overflow-y-auto max-h-[380px]">
