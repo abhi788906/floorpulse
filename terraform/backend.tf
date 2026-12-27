@@ -110,19 +110,19 @@ resource "aws_iam_role_policy" "api_lambda_policy" {
 }
 
 resource "aws_lambda_function" "api" {
+  #checkov:skip=CKV_AWS_115:AWS Free Tier account concurrency quota (10) requires unreserved pool; API Gateway throttling enforces rate cap
   #checkov:skip=CKV_AWS_116:Synchronous HTTP API Lambda returns errors directly to caller
   #checkov:skip=CKV_AWS_117:Serverless DynamoDB API does not require a VPC or $32/mo NAT Gateway
   #checkov:skip=CKV_AWS_173:Environment variable holds only non-sensitive DynamoDB table name
   #checkov:skip=CKV_AWS_272:Code signing not required for Terraform-packaged local artifact
-  function_name                  = "${var.project_name}-${var.environment}-api"
-  role                           = aws_iam_role.api_lambda.arn
-  handler                        = "index.handler"
-  runtime                        = "nodejs20.x"
-  filename                       = data.archive_file.api_lambda_zip.output_path
-  source_code_hash               = data.archive_file.api_lambda_zip.output_base64sha256
-  timeout                        = 10
-  memory_size                    = 256
-  reserved_concurrent_executions = 10
+  function_name    = "${var.project_name}-${var.environment}-api"
+  role             = aws_iam_role.api_lambda.arn
+  handler          = "index.handler"
+  runtime          = "nodejs20.x"
+  filename         = data.archive_file.api_lambda_zip.output_path
+  source_code_hash = data.archive_file.api_lambda_zip.output_base64sha256
+  timeout          = 10
+  memory_size      = 256
 
   tracing_config {
     mode = "Active"
