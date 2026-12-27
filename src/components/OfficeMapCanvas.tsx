@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Building2,
@@ -7,6 +7,7 @@ import {
   Coffee,
   Cookie,
   Footprints,
+  Keyboard,
   Layers,
   MapPin,
   MessageSquare,
@@ -30,7 +31,13 @@ import {
   type FloorId,
   type GridPoint,
 } from '../data/officeFloorplan';
-import { findShortestPath, isWalkable } from '../engine/pathfinding';
+import {
+  findShortestPath,
+  isWalkable,
+  resolveBeaconCoords,
+  stepWalkableMove,
+  type WalkDirection,
+} from '../engine/pathfinding';
 import type { PresenceStatus } from '../services/amplifyClient';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
@@ -192,11 +199,24 @@ const OfficeAvatar: React.FC<{
   );
 };
 
+const SELF_STATUS_CHOICES: Array<{ id: PresenceStatus; label: string }> = [
+  { id: 'OPEN', label: 'Open' },
+  { id: 'DEEP_FOCUS', label: 'Deep Focus' },
+  { id: 'COFFEE', label: 'Coffee' },
+  { id: 'TREATS', label: 'Treats' },
+  { id: 'CARPOOL', label: 'Carpool' },
+];
+
 export const OfficeMapCanvas: React.FC = () => {
   const {
     theme,
     userFloor,
+    setUserFloor,
+    selfStatus,
+    selfStatusNote,
+    updateSelfPresence,
     geofence,
+    beacons,
     updateDeskCoords,
     enterOfficeGeofence,
     setActiveTab,
@@ -209,6 +229,138 @@ export const OfficeMapCanvas: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string>(INITIAL_COLLEAGUES[2].id);
   const [pingSentTo, setPingSentTo] = useState<string | null>(null);
   const [mapStyle, setMapStyle] = useState<'office' | 'blueprint'>('office');
+  const [isWalking, setIsWalking] = useState(false);
+  const [ridingLiftLabel, setRidingLiftLabel] = useState<string | null>(null);
+
+  const walkTimerRef = useRef<number | null>(null);
+  const deskRef = useRef<GridPoint | null>(geofence.deskCoords);
+  deskRef.current = geofence.deskCoords;
+
+  const isInElevator =
+    geofence.monitoringActive &&
+    activeFloor === userFloor &&
+    geofence.deskCoords !== null &&
+    geofence.deskCoords.x === ELEVATOR_POINT.x &&
+    (geofence.deskCoords.y === 6 || geofence.deskCoords.y === 7);
+
+  const stopWalking = useCallback(() => {
+    if (walkTimerRef.current !== null) {
+      window.clearInterval(walkTimerRef.current);
+      walkTimerRef.current = null;
+    }
+    setIsWalking(false);
+  }, []);
+
+  useEffect(() => stopWalking, [stopWalking]);
+
+  useEffect(() => {
+    if (!geofence.monitoringActive) stopWalking();
+  }, [geofence.monitoringActive, stopWalking]);
+
+  // Smooth step-by-step animated A* walking along corridors (135ms/tile) with optional arrival callback
+  const walkToPoint = useCallback(
+    (target: GridPoint, onArrive?: () => void) => {
+      if (!geofence.monitoringActive || !deskRef.current) return;
+      if (!isWalkable(grid, target)) return;
+
+      const computed = findShortestPath(grid, deskRef.current, target);
+      if (computed.path.length <= 1) {
+        if (onArrive) onArrive();
+        return;
+      }
+
+      stopWalking();
+      const steps = computed.path.slice(1);
+      let idx = 0;
+      setIsWalking(true);
+
+      walkTimerRef.current = window.setInterval(() => {
+        if (idx >= steps.length) {
+          stopWalking();
+          if (onArrive) onArrive();
+          return;
+        }
+        updateDeskCoords(steps[idx]);
+        idx += 1;
+      }, 135);
+    },
+    [geofence.monitoringActive, grid, stopWalking, updateDeskCoords],
+  );
+
+  // Ride the East Elevator Core to another floor (and optionally continue walking to a colleague!)
+  const rideElevatorToFloor = useCallback(
+    (targetFloor: FloorId, destinationAfterLift?: GridPoint) => {
+      if (!geofence.monitoringActive) return;
+      if (targetFloor === userFloor) {
+        setActiveFloor(targetFloor);
+        if (destinationAfterLift) walkToPoint(destinationAfterLift);
+        return;
+      }
+
+      const startLiftTransition = () => {
+        setRidingLiftLabel(`Riding Lift ${userFloor} → ${targetFloor}...`);
+        window.setTimeout(() => {
+          setUserFloor(targetFloor);
+          setActiveFloor(targetFloor);
+          updateDeskCoords(ELEVATOR_POINT);
+          setRidingLiftLabel(null);
+          if (destinationAfterLift) {
+            // Walk out of elevator to destination on the new floor
+            const steps = findShortestPath(grid, ELEVATOR_POINT, destinationAfterLift).path.slice(1);
+            if (steps.length > 0) {
+              let idx = 0;
+              setIsWalking(true);
+              walkTimerRef.current = window.setInterval(() => {
+                if (idx >= steps.length) {
+                  stopWalking();
+                  return;
+                }
+                updateDeskCoords(steps[idx]);
+                idx += 1;
+              }, 135);
+            }
+          }
+        }, 550);
+      };
+
+      setActiveFloor(userFloor);
+      walkToPoint(ELEVATOR_POINT, startLiftTransition);
+    },
+    [geofence.monitoringActive, userFloor, setUserFloor, updateDeskCoords, grid, walkToPoint, stopWalking],
+  );
+
+  // Real-time WASD / Arrow-Key walking with wall collision
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (!geofence.monitoringActive || !deskRef.current || activeFloor !== userFloor) return;
+
+      const keyMap: Record<string, WalkDirection> = {
+        w: 'UP',
+        arrowup: 'UP',
+        s: 'DOWN',
+        arrowdown: 'DOWN',
+        a: 'LEFT',
+        arrowleft: 'LEFT',
+        d: 'RIGHT',
+        arrowright: 'RIGHT',
+      };
+      const dir = keyMap[e.key.toLowerCase()];
+      if (!dir) return;
+
+      e.preventDefault();
+      stopWalking();
+      const next = stepWalkableMove(grid, deskRef.current, dir);
+      if (next.x !== deskRef.current.x || next.y !== deskRef.current.y) {
+        updateDeskCoords(next);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [geofence.monitoringActive, activeFloor, userFloor, grid, stopWalking, updateDeskCoords]);
 
   const floorRooms = useMemo(() => getRoomsForFloor(activeFloor), [activeFloor]);
 
@@ -275,10 +427,7 @@ export const OfficeMapCanvas: React.FC = () => {
   };
 
   const handleTileClick = (pt: GridPoint) => {
-    if (!geofence.monitoringActive || activeFloor !== userFloor) return;
-    if (isWalkable(grid, pt)) {
-      updateDeskCoords(pt);
-    }
+    walkToPoint(pt);
   };
 
   const handleSendPing = (colleague: ColleaguePin) => {
@@ -445,6 +594,43 @@ export const OfficeMapCanvas: React.FC = () => {
               </button>
             </div>
           )}
+
+          {/* Live Self-Status Bar + Keyboard Walking Hint */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono uppercase" style={{ color: 'var(--fp-text-muted)' }}>
+                Your Aura:
+              </span>
+              {SELF_STATUS_CHOICES.map((st) => {
+                const active = selfStatus === st.id;
+                const meta = STATUS_META[st.id];
+                return (
+                  <button
+                    key={`self-${st.id}`}
+                    type="button"
+                    onClick={() => updateSelfPresence(st.id, selfStatusNote)}
+                    className="fp-btn px-2.5 py-0.5 rounded-full font-semibold border inline-flex items-center gap-1.5"
+                    style={{
+                      background: active ? meta.bg : 'transparent',
+                      borderColor: active ? meta.color : 'var(--fp-border)',
+                      color: active ? meta.color : 'var(--fp-text-muted)',
+                    }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: meta.color }} />
+                    {st.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 font-mono"
+              style={{ color: isWalking ? 'var(--fp-cyan)' : 'var(--fp-text-muted)' }}
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+              {isWalking ? 'Walking along A* route...' : 'Click tile or use WASD / Arrows'}
+            </span>
+          </div>
 
           {/* Product-Grade Scandinavian Walnut / Light Oak Top-Down Office Canvas */}
           <div
@@ -725,10 +911,15 @@ export const OfficeMapCanvas: React.FC = () => {
                 </>
               )}
 
-              {/* Multi-Floor Elevator Core Marker (East Corridor x=18, y=6) */}
+              {/* Multi-Floor Elevator Core Marker (Clickable! Walk in or click to ride between F1, F4 & F5) */}
               <g
                 transform={`translate(${ELEVATOR_POINT.x * TILE_PX + 2}, ${ELEVATOR_POINT.y * TILE_PX + 2})`}
-                className="pointer-events-none"
+                onClick={() => {
+                  if (activeFloor === userFloor) {
+                    walkToPoint(ELEVATOR_POINT);
+                  }
+                }}
+                className="cursor-pointer"
               >
                 <rect
                   x="0"
@@ -736,9 +927,9 @@ export const OfficeMapCanvas: React.FC = () => {
                   width={TILE_PX - 4}
                   height={TILE_PX * 2 - 4}
                   rx="6"
-                  fill="rgba(5, 8, 20, 0.88)"
+                  fill={isInElevator ? 'rgba(6, 182, 212, 0.25)' : 'rgba(5, 8, 20, 0.88)'}
                   stroke="#22d3ee"
-                  strokeWidth="1.5"
+                  strokeWidth={isInElevator ? '2.2' : '1.5'}
                 />
                 <text
                   x={(TILE_PX - 4) / 2}
@@ -811,6 +1002,56 @@ export const OfficeMapCanvas: React.FC = () => {
                 );
               })}
 
+              {/* Live Map-Pinned Culture Beacons (Floor 4) */}
+              {activeFloor === 'F4' &&
+                beacons.map((b) => {
+                  const pt = resolveBeaconCoords(b.location);
+                  const bx = pt.x * TILE_PX + TILE_PX / 2;
+                  const by = pt.y * TILE_PX + TILE_PX / 2;
+                  const accent =
+                    b.kind === 'TREATS' ? '#f59e0b' : b.kind === 'COFFEE' ? '#38bdf8' : '#22d3ee';
+                  const tag =
+                    b.kind === 'TREATS'
+                      ? `SWEETS +${b.attendees.length}`
+                      : b.kind === 'COFFEE'
+                        ? `CHAI +${b.attendees.length}`
+                        : `EVENT +${b.attendees.length}`;
+                  return (
+                    <g
+                      key={`map-beacon-${b.id}`}
+                      transform={`translate(${bx}, ${by})`}
+                      onClick={() => walkToPoint(pt)}
+                      className="cursor-pointer"
+                    >
+                      <circle cx="0" cy="0" r="14" fill={`${accent}26`} stroke={accent} strokeWidth="1.4" strokeDasharray="3 3" />
+                      <circle cx="0" cy="0" r="5" fill={accent} />
+                      <g transform="translate(0, 19)">
+                        <rect
+                          x="-30"
+                          y="-7"
+                          width="60"
+                          height="13"
+                          rx="6.5"
+                          fill="rgba(5, 8, 20, 0.90)"
+                          stroke={accent}
+                          strokeWidth="0.9"
+                        />
+                        <text
+                          x="0"
+                          y="2.2"
+                          textAnchor="middle"
+                          fill={accent}
+                          fontSize="7.2"
+                          fontWeight="800"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          {tag}
+                        </text>
+                      </g>
+                    </g>
+                  );
+                })}
+
               {/* Your Avatar (Rendered ONLY on your home floor when inside office geofence!) */}
               {geofence.monitoringActive &&
                 geofence.deskCoords &&
@@ -818,14 +1059,54 @@ export const OfficeMapCanvas: React.FC = () => {
                   <OfficeAvatar
                     cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
                     cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
-                    label={`You · ${userFloor}`}
-                    shirtColor="#06b6d4"
+                    label={`You · ${STATUS_META[selfStatus].label.split(' ')[0]}`}
+                    shirtColor={STATUS_META[selfStatus].color}
                     hairColor="#0f172a"
-                    statusColor="#22d3ee"
+                    statusColor={STATUS_META[selfStatus].color}
                     isSelf
                   />
                 )}
             </svg>
+
+            {/* In-Game Elevator Floor Picker (Appears when avatar steps into LIFT F1-F5 or during lift ride) */}
+            {(isInElevator || ridingLiftLabel) && geofence.monitoringActive && (
+              <div
+                className="absolute bottom-3 right-3 p-3 rounded-xl border backdrop-blur-md shadow-xl flex flex-wrap items-center gap-2"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+                  borderColor: 'rgba(34, 211, 238, 0.5)',
+                }}
+              >
+                {ridingLiftLabel ? (
+                  <span className="text-xs font-mono font-semibold text-cyan-400 inline-flex items-center gap-2 px-2">
+                    <ArrowUpDown className="h-3.5 w-3.5 animate-pulse" />
+                    {ridingLiftLabel}
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-[11px] font-mono font-semibold text-cyan-400 inline-flex items-center gap-1.5">
+                      <ArrowUpDown className="h-3.5 w-3.5" />
+                      East Lift:
+                    </span>
+                    {CAMPUS_FLOORS.map((fl) => (
+                      <button
+                        key={`lift-btn-${fl.id}`}
+                        type="button"
+                        onClick={() => rideElevatorToFloor(fl.id)}
+                        className="fp-btn px-2.5 py-1 rounded-lg text-xs font-mono font-bold border"
+                        style={{
+                          background: fl.id === userFloor ? 'var(--fp-accent-soft)' : 'transparent',
+                          borderColor: fl.id === userFloor ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                          color: fl.id === userFloor ? 'var(--fp-cyan)' : 'var(--fp-text)',
+                        }}
+                      >
+                        {fl.id}
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Off-Campus Privacy Shield Overlay */}
             {!geofence.monitoringActive && (
@@ -1022,7 +1303,15 @@ export const OfficeMapCanvas: React.FC = () => {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => handleSendPing(selectedColleague)}
+                    onClick={() => {
+                      handleSendPing(selectedColleague);
+                      if (selectedColleague.floorId === userFloor) {
+                        setActiveFloor(userFloor);
+                        walkToPoint(selectedColleague.coords);
+                      } else {
+                        rideElevatorToFloor(selectedColleague.floorId, selectedColleague.coords);
+                      }
+                    }}
                     className="fp-btn fp-pill-cta flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                   >
                     {pingSentTo === selectedColleague.id ? (
