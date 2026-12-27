@@ -1,4 +1,6 @@
+export type WorkspacePersona = 'EMPLOYEE' | 'TEAM_LEAD' | 'ETHICS_DESK';
 export type KpiBranchId = 'architecture' | 'devsecops' | 'mentorship' | 'efficiency';
+export type SafetyResolutionStatus = 'RECEIVED' | 'INVESTIGATING' | 'RESOLVED';
 
 export interface PromotionMilestone {
   id: string;
@@ -16,6 +18,7 @@ export interface TeamQuest {
   leadName: string;
   progressPct: number;
   kudosCount: number;
+  kudosBy?: string[];
   focusTag: string;
 }
 
@@ -40,7 +43,68 @@ export interface SafetyReportReceipt {
   reporterLabel: string;
   summary: string;
   submittedAtIso: string;
+  resolutionStatus: SafetyResolutionStatus;
   ownerScopedOnly: true;
+}
+
+export interface TeamPodWellness {
+  podName: string;
+  avgFocusHours: number;
+  afterHoursPings: number;
+  level: BurnoutLevel;
+}
+
+export const TEAM_BURNOUT_SNAPSHOT: TeamPodWellness[] = [
+  { podName: 'Cloud Security Pod (F4)', avgFocusHours: 38, afterHoursPings: 1, level: 'HEALTHY' },
+  { podName: 'Platform SRE Pod (F4)', avgFocusHours: 43, afterHoursPings: 4, level: 'WATCH' },
+  { podName: 'Product & UX Studio (F4)', avgFocusHours: 36, afterHoursPings: 0, level: 'HEALTHY' },
+];
+
+export function advanceSafetyCaseStatus(
+  status: SafetyResolutionStatus,
+): SafetyResolutionStatus {
+  if (status === 'RECEIVED') return 'INVESTIGATING';
+  if (status === 'INVESTIGATING') return 'RESOLVED';
+  return 'RESOLVED';
+}
+
+export function createTeamQuest(
+  title: string,
+  focusTag: string,
+  leadName: string,
+): TeamQuest {
+  return {
+    id: `q-${Date.now()}`,
+    title: title.trim(),
+    leadName,
+    progressPct: 15,
+    kudosCount: 1,
+    kudosBy: [leadName],
+    focusTag: focusTag.trim() || 'Sprint Goal',
+  };
+}
+
+/**
+ * 1-Kudos-Per-User-Per-Quest Invariant:
+ * Clicking once adds +1 kudos for userName; clicking again toggles it off (-1).
+ */
+export function toggleQuestKudos(
+  quests: TeamQuest[],
+  questId: string,
+  userName: string,
+): TeamQuest[] {
+  return quests.map((q) => {
+    if (q.id !== questId) return q;
+    const voters = q.kudosBy ?? [];
+    const alreadyGiven = voters.includes(userName);
+    return {
+      ...q,
+      kudosCount: Math.max(0, q.kudosCount + (alreadyGiven ? -1 : 1)),
+      kudosBy: alreadyGiven
+        ? voters.filter((v) => v !== userName)
+        : [...voters, userName],
+    };
+  });
 }
 
 export function calculatePromotionReadiness(milestones: PromotionMilestone[]): number {
@@ -103,6 +167,7 @@ export function createSafetyReport(input: {
     reporterLabel: input.anonymous ? 'Anonymous (Identity Stripped)' : input.reporterName.trim(),
     summary: input.summary.trim(),
     submittedAtIso: new Date().toISOString(),
+    resolutionStatus: 'RECEIVED',
     ownerScopedOnly: true,
   };
 }

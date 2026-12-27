@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
-import { CheckCircle2, EyeOff, Lock, PhoneCall, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
+  ArrowRight,
+  CheckCircle2,
+  EyeOff,
+  Lock,
+  PhoneCall,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  advanceSafetyCaseStatus,
   createSafetyReport,
   type SafetyCategory,
   type SafetyReportReceipt,
@@ -31,7 +40,15 @@ const CATEGORIES: Array<{ id: SafetyCategory; label: string; desc: string }> = [
 ];
 
 export const SafetyShieldPanel: React.FC = () => {
-  const { theme, session, safetyReports, addSafetyReport } = useFloorPulse();
+  const {
+    theme,
+    session,
+    activePersona,
+    setActivePersona,
+    safetyReports,
+    addSafetyReport,
+    updateSafetyReportStatus,
+  } = useFloorPulse();
   const [category, setCategory] = useState<SafetyCategory>('HARASSMENT_OR_DISRESPECT');
   const [anonymous, setAnonymous] = useState(true);
   const [summary, setSummary] = useState('');
@@ -70,6 +87,23 @@ export const SafetyShieldPanel: React.FC = () => {
                 Anonymous by default &middot; Owner-scoped Amplify privacy (<code className="font-mono">allow.owner()</code>)
               </p>
             </div>
+          </div>
+
+          <div className="inline-flex items-center gap-1 p-0.5 rounded-lg border text-[11px]" style={{ borderColor: 'var(--fp-border)' }}>
+            {(['EMPLOYEE', 'ETHICS_DESK'] as const).map((role) => (
+              <button
+                key={role}
+                type="button"
+                onClick={() => setActivePersona(role)}
+                className="fp-btn px-2.5 py-1 rounded-md font-semibold"
+                style={{
+                  background: activePersona === role ? 'var(--fp-accent-soft)' : 'transparent',
+                  color: activePersona === role ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                }}
+              >
+                {role === 'EMPLOYEE' ? 'Reporter View' : 'Ethics Desk View'}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -222,25 +256,55 @@ export const SafetyShieldPanel: React.FC = () => {
         {safetyReports.length > 0 && (
           <div className="fp-card p-5 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-mono uppercase" style={{ color: 'var(--fp-text-muted)' }}>
-              <span>Your Private Case Receipts ({safetyReports.length})</span>
+              <span>
+                {activePersona === 'ETHICS_DESK'
+                  ? `Ethics Anonymized Queue (${safetyReports.length})`
+                  : `Your Private Case Receipts (${safetyReports.length})`}
+              </span>
               <span className="text-emerald-400">allow.owner()</span>
             </div>
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {safetyReports.map((rep) => (
-                <div
-                  key={rep.caseId}
-                  className="p-3 rounded-xl border text-xs space-y-1"
-                  style={{ borderColor: 'var(--fp-border)' }}
-                >
-                  <div className="flex items-center justify-between font-mono">
-                    <strong style={{ color: 'var(--fp-cyan)' }}>{rep.caseId}</strong>
-                    <span className="text-[10px] text-emerald-400">Logged</span>
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {safetyReports.map((rep) => {
+                const statusColor =
+                  rep.resolutionStatus === 'RESOLVED'
+                    ? '#34d399'
+                    : rep.resolutionStatus === 'INVESTIGATING'
+                      ? '#fbbf24'
+                      : '#38bdf8';
+                return (
+                  <div
+                    key={rep.caseId}
+                    className="p-3 rounded-xl border text-xs space-y-1.5"
+                    style={{ borderColor: 'var(--fp-border)' }}
+                  >
+                    <div className="flex items-center justify-between gap-2 font-mono">
+                      <strong style={{ color: 'var(--fp-cyan)' }}>{rep.caseId}</strong>
+                      <span className="text-[10px] font-bold" style={{ color: statusColor }}>
+                        {rep.resolutionStatus}
+                      </span>
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                      {rep.reporterLabel} &middot; {rep.category.replace(/_/g, ' ')}
+                    </div>
+                    {activePersona === 'ETHICS_DESK' && rep.resolutionStatus !== 'RESOLVED' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateSafetyReportStatus(
+                            rep.caseId,
+                            advanceSafetyCaseStatus(rep.resolutionStatus),
+                          )
+                        }
+                        className="fp-btn mt-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border inline-flex items-center gap-1"
+                        style={{ borderColor: 'rgba(34, 211, 238, 0.4)', color: 'var(--fp-cyan)' }}
+                      >
+                        Advance to {advanceSafetyCaseStatus(rep.resolutionStatus)}
+                        <ArrowRight className="h-3 w-3" />
+                      </button>
+                    )}
                   </div>
-                  <div className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
-                    {rep.reporterLabel} &middot; {rep.category.replace(/_/g, ' ')}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
