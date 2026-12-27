@@ -21,6 +21,7 @@ import {
   type PromotionMilestone,
   type SafetyReportReceipt,
   type TeamQuest,
+  type WorkspacePersona,
 } from '../engine/mindmapAndSafety';
 import {
   INITIAL_CHANNELS,
@@ -41,6 +42,7 @@ export const SYNC_CHANNEL_NAME = 'floorpulse-live-sync';
 export interface PersistedFloorPulseState {
   version: 1;
   theme: 'light' | 'dark';
+  activePersona: WorkspacePersona;
   session: FloorPulseSession & { email: string };
   userFloor: FloorId;
   selfStatus: PresenceStatus;
@@ -70,6 +72,7 @@ export function createDefaultPersistedState(): PersistedFloorPulseState {
   return {
     version: 1,
     theme: 'dark',
+    activePersona: 'EMPLOYEE',
     session: {
       mode: 'SANDBOX',
       userName: 'Abhishek Gupta',

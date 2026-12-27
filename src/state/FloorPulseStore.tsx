@@ -23,7 +23,9 @@ import type {
 import type {
   PromotionMilestone,
   SafetyReportReceipt,
+  SafetyResolutionStatus,
   TeamQuest,
+  WorkspacePersona,
 } from '../engine/mindmapAndSafety';
 import type {
   AppIntegration,
@@ -42,6 +44,8 @@ import {
 interface FloorPulseContextValue {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  activePersona: WorkspacePersona;
+  setActivePersona: (persona: WorkspacePersona) => void;
   activeTab: WorkspaceTab;
   setActiveTab: (tab: WorkspaceTab) => void;
   session: FloorPulseSession & { email: string };
@@ -74,6 +78,7 @@ interface FloorPulseContextValue {
   setQuests: React.Dispatch<React.SetStateAction<TeamQuest[]>>;
   safetyReports: SafetyReportReceipt[];
   addSafetyReport: (report: SafetyReportReceipt) => void;
+  updateSafetyReportStatus: (caseId: string, status: SafetyResolutionStatus) => void;
   channels: ChatChannel[];
   setChannels: React.Dispatch<React.SetStateAction<ChatChannel[]>>;
   messages: ChatMessage[];
@@ -128,6 +133,9 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const toggleTheme = () =>
     setState((prev) => ({ ...prev, theme: prev.theme === 'dark' ? 'light' : 'dark' }));
+
+  const setActivePersona = (persona: WorkspacePersona) =>
+    setState((prev) => ({ ...prev, activePersona: persona }));
 
   const setUserFloor = (floor: FloorId) =>
     setState((prev) => ({ ...prev, userFloor: floor }));
@@ -255,6 +263,14 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       safetyReports: [report, ...prev.safetyReports],
     }));
 
+  const updateSafetyReportStatus = (caseId: string, status: SafetyResolutionStatus) =>
+    setState((prev) => ({
+      ...prev,
+      safetyReports: prev.safetyReports.map((r) =>
+        r.caseId === caseId ? { ...r, resolutionStatus: status } : r,
+      ),
+    }));
+
   const setChannels: React.Dispatch<React.SetStateAction<ChatChannel[]>> = (updater) =>
     setState((prev) => ({
       ...prev,
@@ -286,6 +302,8 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       value={{
         theme: state.theme,
         toggleTheme,
+        activePersona: state.activePersona,
+        setActivePersona,
         activeTab,
         setActiveTab,
         session: state.session,
@@ -318,6 +336,7 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setQuests,
         safetyReports: state.safetyReports,
         addSafetyReport,
+        updateSafetyReportStatus,
         channels: state.channels,
         setChannels,
         messages: state.messages,
