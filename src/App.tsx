@@ -2,18 +2,17 @@ import React from 'react';
 import {
   ArrowRight,
   Car,
-  Coffee,
   Compass,
   GitBranch,
-  MapPinOff,
   Moon,
   ShieldAlert,
-  ShieldCheck,
   Sun,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { FloorPulseProvider, useFloorPulse } from './state/FloorPulseStore';
+import { PrivacyGeofenceBar } from './components/PrivacyGeofenceBar';
+import { OfficeMapCanvas } from './components/OfficeMapCanvas';
 import type { WorkspaceTab } from './services/amplifyClient';
 
 const NAV_TABS: Array<{ id: WorkspaceTab; label: string; icon: React.ReactNode }> = [
@@ -29,19 +28,24 @@ const Shell: React.FC = () => {
     toggleTheme,
     activeTab,
     setActiveTab,
-    session,
     geofence,
     leaveOfficeGeofence,
     enterOfficeGeofence,
   } = useFloorPulse();
 
+  const scrollToMap = () => {
+    setActiveTab('map');
+    const el = document.getElementById('live-office-map');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <div className="min-h-screen w-full overflow-x-clip flex flex-col fp-starfield">
-      {/* Slim Top Navbar (Tech Stack Playbook inspired precision) */}
+      {/* Slim Top Navbar */}
       <header
         className="sticky top-0 z-40 border-b backdrop-blur-xl"
         style={{
-          background: theme === 'dark' ? 'rgba(5, 8, 20, 0.86)' : 'rgba(255, 255, 255, 0.9)',
+          background: theme === 'dark' ? 'rgba(5, 8, 20, 0.88)' : 'rgba(255, 255, 255, 0.92)',
           borderColor: 'var(--fp-border)',
         }}
       >
@@ -113,209 +117,83 @@ const Shell: React.FC = () => {
           </div>
         </div>
 
-        {/* Slim Privacy Geofence Announcement Strip */}
-        <div
-          className="border-t py-2 px-4 text-center text-xs flex flex-wrap items-center justify-center gap-3"
-          style={{
-            background: theme === 'dark' ? 'rgba(17, 24, 51, 0.72)' : 'rgba(241, 245, 249, 0.9)',
-            borderColor: 'var(--fp-border)',
-            color: 'var(--fp-text-muted)',
-          }}
-        >
-          <span className="inline-flex flex-wrap items-center justify-center gap-1.5 max-w-full">
-            {geofence.monitoringActive ? (
-              <ShieldCheck className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-            ) : (
-              <MapPinOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-            )}
-            {geofence.monitoringActive ? (
-              <span>
-                Privacy-First Geofence Active &middot;{' '}
-                <span className="font-semibold" style={{ color: 'var(--fp-cyan)' }}>
-                  {session.officeName} ({geofence.deskCoords?.x}, {geofence.deskCoords?.y})
-                </span>{' '}
-                auto-wipes outside office Wi-Fi
-              </span>
-            ) : (
-              <span>
-                Off-Campus Privacy Shield Engaged &middot;{' '}
-                <span className="font-semibold text-amber-400">
-                  All floor coordinates wiped &amp; monitoring stopped
-                </span>
-              </span>
-            )}
-          </span>
-          <button
-            type="button"
-            onClick={geofence.monitoringActive ? leaveOfficeGeofence : enterOfficeGeofence}
-            className="fp-btn px-3 py-0.5 rounded-full text-xs font-semibold border"
-            style={{
-              background: 'var(--fp-surface)',
-              borderColor: 'var(--fp-border)',
-              color: 'var(--fp-text)',
-            }}
-          >
-            {geofence.monitoringActive ? 'Simulate Leave Office ›' : 'Reconnect Office Wi-Fi ›'}
-          </button>
-        </div>
+        {/* Live Privacy-First Geofence & Real GPS Control Strip */}
+        <PrivacyGeofenceBar />
       </header>
 
-      {/* Asymmetric Editorial Hero + Luminous Top-Down Map Orbital Preview */}
-      <main id="main-workspace" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-12 lg:py-16">
-        <section className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* Left: High-Contrast Editorial Headline & CTAs */}
-          <div className="lg:col-span-6 min-w-0 space-y-6">
-            <h1 className="font-display font-bold text-4xl sm:text-5xl lg:text-6xl leading-[1.06]">
-              Make your office{' '}
-              <span className="fp-gradient-word">connected</span>,{' '}
-              <span className="fp-gradient-word">safe</span> &amp; energizing.
-            </h1>
+      <main id="main-workspace" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 lg:py-10 space-y-10">
+        {activeTab === 'map' && (
+          <>
+            {/* Compact Editorial Hero Header */}
+            <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-5xl leading-[1.08]">
+                  Make your office{' '}
+                  <span className="fp-gradient-word">connected</span>,{' '}
+                  <span className="fp-gradient-word">safe</span> &amp; energizing.
+                </h1>
+                <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
+                  Search colleagues by skill, route through Floor 4 with live A* pathfinding, and
+                  disconnect automatically the second you leave office Wi-Fi.
+                </p>
+              </div>
 
-            <p className="text-base sm:text-lg leading-relaxed max-w-xl" style={{ color: 'var(--fp-text-muted)' }}>
-              Find the right colleague on a live top-down office map that auto-disconnects when you leave campus. Track company cabs or rides home safely, align KPIs on a promotion mindmap, and spark coffee &amp; pantry moments without burnout.
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={scrollToMap}
+                  className="fp-btn px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center gap-2"
+                  style={{
+                    background: theme === 'dark' ? '#ffffff' : '#090d16',
+                    color: theme === 'dark' ? '#050814' : '#ffffff',
+                  }}
+                >
+                  Jump to Floor 4 Map
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('safety')}
+                  className="fp-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border inline-flex items-center gap-2"
+                  style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
+                >
+                  <ShieldAlert className="h-4 w-4" style={{ color: 'var(--fp-cyan)' }} />
+                  Confidential Safety Shield
+                </button>
+              </div>
+            </section>
+
+            {/* Full Interactive Top-Down Office Game Map */}
+            <div id="live-office-map">
+              <OfficeMapCanvas />
+            </div>
+          </>
+        )}
+
+        {activeTab !== 'map' && (
+          <section className="fp-card p-8 text-center max-w-2xl mx-auto space-y-4">
+            <h2 className="font-display font-bold text-2xl">
+              {activeTab === 'commute' && 'Safe Commute Home & Carpool Hub (Wave 3)'}
+              {activeTab === 'mindmap' && 'Manager KPI Quests & Promotion Mindmap (Wave 4)'}
+              {activeTab === 'safety' && 'Confidential Workplace Safety & Harassment Shield (Wave 4)'}
+            </h2>
+            <p className="text-sm leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
+              {activeTab === 'commute' &&
+                'Company cab driver verification, external Uber/Ola live ride monitor, Reached Home check-in, SOS, and office carpool corridors arrive in Wave 3.'}
+              {activeTab === 'mindmap' &&
+                'Interactive promotion readiness mindmap, team goals, and anti-burnout workload guard arrive in Wave 4.'}
+              {activeTab === 'safety' &&
+                'Anonymous-by-default confidential incident reporting with owner-scoped Amplify privacy arrives in Wave 4.'}
             </p>
-
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab('map')}
-                className="fp-btn px-6 py-3 rounded-xl font-semibold text-sm inline-flex items-center gap-2"
-                style={{
-                  background: theme === 'dark' ? '#ffffff' : '#090d16',
-                  color: theme === 'dark' ? '#050814' : '#ffffff',
-                }}
-              >
-                Explore Live Office Map
-                <ArrowRight className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('safety')}
-                className="fp-btn px-4 py-3 rounded-xl text-sm font-medium inline-flex items-center gap-2"
-                style={{ color: 'var(--fp-text-muted)' }}
-              >
-                <ShieldAlert className="h-4 w-4" style={{ color: 'var(--fp-cyan)' }} />
-                Confidential Safety Shield &darr;
-              </button>
-            </div>
-
-            {/* Proof Metrics Strip */}
-            <div className="grid grid-cols-3 gap-4 pt-4 border-t" style={{ borderColor: 'var(--fp-border)' }}>
-              <div>
-                <div className="font-display font-bold text-2xl tabular-nums">0-Track</div>
-                <div className="text-xs" style={{ color: 'var(--fp-text-muted)' }}>
-                  Off-campus auto-wipe
-                </div>
-              </div>
-              <div>
-                <div className="font-display font-bold text-2xl tabular-nums">$0.00</div>
-                <div className="text-xs" style={{ color: 'var(--fp-text-muted)' }}>
-                  Amplify Free Tier idle
-                </div>
-              </div>
-              <div>
-                <div className="font-display font-bold text-2xl tabular-nums">6 Modules</div>
-                <div className="text-xs" style={{ color: 'var(--fp-text-muted)' }}>
-                  Map, Cab, KPI &amp; Safety
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Luminous Orbital Top-Down Office Preview Graphic */}
-          <div className="lg:col-span-6 min-w-0 relative">
-            <div
-              className="fp-card p-5 sm:p-6 relative overflow-hidden"
-              style={{
-                background:
-                  theme === 'dark'
-                    ? 'radial-gradient(circle at 50% 45%, rgba(6,182,212,0.16), rgba(11,16,34,0.96) 72%)'
-                    : 'radial-gradient(circle at 50% 45%, rgba(2,132,199,0.08), #ffffff 72%)',
-              }}
+            <button
+              type="button"
+              onClick={() => setActiveTab('map')}
+              className="fp-btn fp-pill-cta px-5 py-2.5 rounded-full text-xs font-semibold"
             >
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-mono font-semibold uppercase tracking-wider" style={{ color: 'var(--fp-cyan)' }}>
-                  LIVE FLOOR 4 PREVIEW &middot; TOP-DOWN ENGINE
-                </span>
-                <span className="inline-flex items-center gap-1.5 text-xs font-mono" style={{ color: 'var(--fp-text-muted)' }}>
-                  <Coffee className="h-3.5 w-3.5 text-amber-400" />
-                  3 Active Beacons
-                </span>
-              </div>
-
-              <svg viewBox="0 0 540 340" className="w-full h-auto" role="img" aria-label="FloorPulse top-down office map preview">
-                <defs>
-                  <linearGradient id="fpGlowRing" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.9" />
-                    <stop offset="100%" stopColor="#6366f1" stopOpacity="0.8" />
-                  </linearGradient>
-                  <pattern id="fpFloorGrid" width="24" height="24" patternUnits="userSpaceOnUse">
-                    <path d="M 24 0 L 0 0 0 24" fill="none" stroke="rgba(148,163,184,0.10)" strokeWidth="1" />
-                  </pattern>
-                </defs>
-
-                {/* Floor canvas */}
-                <rect x="10" y="10" width="520" height="320" rx="16" fill="url(#fpFloorGrid)" stroke="rgba(56,189,248,0.22)" strokeWidth="1" />
-
-                {/* Orbital light ribbons echoing Tech Stack Playbook aesthetic */}
-                <ellipse cx="270" cy="170" rx="235" ry="128" fill="none" stroke="url(#fpGlowRing)" strokeWidth="1.2" opacity="0.35" className="fp-ribbon-anim" />
-
-                {/* Architectural Rooms */}
-                <rect x="34" y="34" width="160" height="106" rx="12" fill={theme === 'dark' ? 'rgba(15,23,42,0.55)' : 'rgba(241,245,249,0.9)'} stroke="rgba(56,189,248,0.35)" strokeWidth="1.2" />
-                <text x="48" y="54" fill={theme === 'dark' ? '#94a3b8' : '#475569'} fontSize="10" fontFamily="JetBrains Mono, monospace">CLOUD SEC POD</text>
-
-                <rect x="220" y="34" width="146" height="106" rx="12" fill={theme === 'dark' ? 'rgba(15,23,42,0.55)' : 'rgba(241,245,249,0.9)'} stroke="rgba(99,102,241,0.35)" strokeWidth="1.2" />
-                <text x="234" y="54" fill={theme === 'dark' ? '#94a3b8' : '#475569'} fontSize="10" fontFamily="JetBrains Mono, monospace">GLASS WAR ROOM</text>
-
-                <rect x="392" y="34" width="114" height="106" rx="12" fill={theme === 'dark' ? 'rgba(245,158,11,0.12)' : 'rgba(254,243,199,0.85)'} stroke="rgba(245,158,11,0.5)" strokeWidth="1.2" />
-                <text x="406" y="54" fill={theme === 'dark' ? '#fbbf24' : '#b45309'} fontSize="10" fontFamily="JetBrains Mono, monospace">PANTRY TREATS</text>
-
-                <rect x="34" y="206" width="190" height="98" rx="12" fill={theme === 'dark' ? 'rgba(15,23,42,0.55)' : 'rgba(241,245,249,0.9)'} stroke="rgba(34,211,238,0.35)" strokeWidth="1.2" />
-                <text x="48" y="226" fill={theme === 'dark' ? '#94a3b8' : '#475569'} fontSize="10" fontFamily="JetBrains Mono, monospace">COFFEE GUPSHUP LOUNGE</text>
-
-                <rect x="260" y="206" width="246" height="98" rx="12" fill={theme === 'dark' ? 'rgba(15,23,42,0.55)' : 'rgba(241,245,249,0.9)'} stroke="rgba(56,189,248,0.35)" strokeWidth="1.2" />
-                <text x="274" y="226" fill={theme === 'dark' ? '#94a3b8' : '#475569'} fontSize="10" fontFamily="JetBrains Mono, monospace">RECEPTION &amp; SAFE CAB BAY</text>
-
-                {/* Animated A* Shortest-Path Trail (routed cleanly through corridor doorways) */}
-                <path
-                  d="M 114 140 L 114 173 L 448 173 L 448 140"
-                  fill="none"
-                  stroke="#06b6d4"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="fp-ribbon-anim"
-                />
-
-                {/* Your Avatar (with luminous aura) */}
-                <circle cx="114" cy="90" r="18" fill="rgba(34,211,238,0.16)" stroke="#06b6d4" strokeWidth="1.5" />
-                <circle cx="114" cy="90" r="8" fill="#06b6d4" />
-                <text x="114" y="124" textAnchor="middle" fill={theme === 'dark' ? '#e2e8f0' : '#0f172a'} fontSize="10" fontWeight="600">You (Open)</text>
-
-                {/* Deep Focus Colleague */}
-                <circle cx="293" cy="90" r="17" fill="rgba(239,68,68,0.14)" stroke="#ef4444" strokeWidth="1.4" />
-                <circle cx="293" cy="90" r="8" fill="#ef4444" />
-                <text x="293" y="124" textAnchor="middle" fill={theme === 'dark' ? '#fca5a5' : '#b91c1c'} fontSize="10" fontWeight="600">Deep Focus</text>
-
-                {/* Pantry Treat Beacon */}
-                <circle cx="448" cy="90" r="18" fill="rgba(245,158,11,0.20)" stroke="#f59e0b" strokeWidth="1.6" />
-                <circle cx="448" cy="90" r="8" fill="#f59e0b" />
-                <text x="448" y="124" textAnchor="middle" fill={theme === 'dark' ? '#fde68a' : '#b45309'} fontSize="10" fontWeight="600">Sweets +5</text>
-
-                {/* Coffee Gupshup Beacon */}
-                <circle cx="128" cy="260" r="17" fill="rgba(99,102,241,0.20)" stroke="#6366f1" strokeWidth="1.5" />
-                <circle cx="128" cy="260" r="8" fill="#6366f1" />
-                <text x="128" y="292" textAnchor="middle" fill={theme === 'dark' ? '#c7d2fe' : '#4338ca'} fontSize="10" fontWeight="600">Chai in 5m</text>
-
-                {/* Cab Bay Node */}
-                <circle cx="384" cy="260" r="17" fill="rgba(16,185,129,0.20)" stroke="#10b981" strokeWidth="1.5" />
-                <circle cx="384" cy="260" r="8" fill="#10b981" />
-                <text x="384" y="292" textAnchor="middle" fill={theme === 'dark' ? '#a7f3d0' : '#047857'} fontSize="10" fontWeight="600">Cab #KA01 Ready</text>
-              </svg>
-            </div>
-          </div>
-        </section>
+              Return to Live Office Map
+            </button>
+          </section>
+        )}
       </main>
     </div>
   );
