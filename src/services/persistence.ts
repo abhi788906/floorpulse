@@ -149,10 +149,40 @@ export function loadPersistedState(): PersistedFloorPulseState {
   return parsePersistedState(window.localStorage.getItem(STORAGE_KEY));
 }
 
+/**
+ * Hard client-side privacy sanitizer before writing to browser localStorage:
+ * - NEVER persists sensitive Safety Reports in localStorage (kept in-memory / Cognito-scoped cloud only).
+ * - NEVER persists chat plaintext in localStorage (retains ciphertext/IV metadata only).
+ * - NEVER persists live commute ride-share URLs in localStorage.
+ * - Forces deskCoords = null whenever geofence monitoring is inactive.
+ */
+export function sanitizeStateForLocalStorage(
+  state: PersistedFloorPulseState,
+): PersistedFloorPulseState {
+  return {
+    ...state,
+    geofence: {
+      ...state.geofence,
+      deskCoords: state.geofence.monitoringActive ? state.geofence.deskCoords : null,
+    },
+    activeTrip: {
+      ...state.activeTrip,
+      liveShareUrl: '',
+    },
+    safetyReports: [],
+    messages: state.messages.map((m) => ({
+      ...m,
+      plaintext: '[Encrypted payload — ciphertext stored only]',
+      replyTo: m.replyTo ? { ...m.replyTo, snippet: '[Encrypted]' } : null,
+    })),
+  };
+}
+
 export function savePersistedState(state: PersistedFloorPulseState): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const sanitized = sanitizeStateForLocalStorage(state);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     // Ignore storage quota errors gracefully
   }

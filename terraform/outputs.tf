@@ -22,3 +22,13 @@ output "cognito_user_pool_client_id" {
   description = "Amazon Cognito SPA App Client ID (public, non-secret)"
   value       = aws_cognito_user_pool_client.web.id
 }
+
+output "api_base_url" {
+  description = "Live Amazon API Gateway HTTP API Base URL (Cognito JWT Protected)"
+  value       = aws_apigatewayv2_api.floorpulse.api_endpoint
+}
+
+output "dynamodb_table_name" {
+  description = "Amazon DynamoDB Workspace Table Name"
+  value       = aws_dynamodb_table.workspace.name
+}

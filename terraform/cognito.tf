@@ -66,3 +66,11 @@ resource "aws_cognito_user_pool_client" "web" {
     refresh_token = "days"
   }
 }
+
+# Dedicated Cognito RBAC Group for Independent Ethics & Safety Desk Reviewers
+resource "aws_cognito_user_group" "ethics_desk" {
+  name         = "EthicsDesk"
+  user_pool_id = aws_cognito_user_pool.floorpulse.id
+  description  = "Authorized Ethics & Safety Desk reviewers for anonymized SafetyReport triage"
+  precedence   = 1
+}

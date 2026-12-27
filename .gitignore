@@ -8,6 +8,7 @@ amplify_outputs.json
 .DS_Store
 *.log
 .terraform/
+terraform/.build/
 *.tfstate
 *.tfstate.*
 *.tfvars

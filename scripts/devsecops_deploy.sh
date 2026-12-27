@@ -55,18 +55,21 @@ APP_ID="$(terraform output -raw amplify_app_id)"
 LIVE_URL="$(terraform output -raw amplify_live_url)"
 COGNITO_POOL_ID="$(terraform output -raw cognito_user_pool_id)"
 COGNITO_CLIENT_ID="$(terraform output -raw cognito_user_pool_client_id)"
+API_BASE_URL="$(terraform output -raw api_base_url)"
 echo "PASS: Terraform provisioned Amplify App ID: ${APP_ID}"
 echo "PASS: Terraform provisioned Cognito User Pool: ${COGNITO_POOL_ID}"
+echo "PASS: Terraform provisioned Serverless API: ${API_BASE_URL}"
 echo "PASS: Target Live URL: ${LIVE_URL}"
 
 # ------------------------------------------------------------
-# STAGE 3: BUILD WITH COGNITO OUTPUTS & DEPLOY ARTIFACT ZIP
+# STAGE 3: BUILD WITH COGNITO + API OUTPUTS & DEPLOY ARTIFACT ZIP
 # ------------------------------------------------------------
 echo ""
-echo "[Stage 3/4] Building Cognito-wired dist/ and deploying directly to AWS Amplify..."
+echo "[Stage 3/4] Building Cognito + Live API dist/ and deploying directly to AWS Amplify..."
 cd "${ROOT_DIR}"
 VITE_COGNITO_USER_POOL_ID="${COGNITO_POOL_ID}" \
 VITE_COGNITO_USER_POOL_CLIENT_ID="${COGNITO_CLIENT_ID}" \
+VITE_API_BASE_URL="${API_BASE_URL}" \
 npm run build
 cd "${ROOT_DIR}/dist"
 zip -qr "${DIST_ZIP}" .
@@ -147,6 +150,15 @@ if printf '%s' "${BODY}" | grep -q "FloorPulse" && printf '%s' "${BODY}" | grep 
   echo "PASS: Live HTML title & strict CSP meta verified"
 else
   echo "FAIL: Live HTML missing expected FloorPulse content or strict CSP"
+  exit 1
+fi
+
+HEALTH_CODE="$(curl -sS -o /dev/null -w "%{http_code}" "${API_BASE_URL}/health")"
+SAFETY_UNAUTH_CODE="$(curl -sS -o /dev/null -w "%{http_code}" "${API_BASE_URL}/safety")"
+if [[ "${HEALTH_CODE}" == "200" && "${SAFETY_UNAUTH_CODE}" == "401" ]]; then
+  echo "PASS: Live AWS API /health -> HTTP 200, unauthenticated /safety -> HTTP 401 (Cognito JWT Authorizer enforced!)"
+else
+  echo "FAIL: Expected /health=200 and unauth /safety=401, got /health=${HEALTH_CODE}, /safety=${SAFETY_UNAUTH_CODE}"
   exit 1
 fi
 

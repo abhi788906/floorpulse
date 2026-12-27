@@ -3,8 +3,10 @@ import {
   createDefaultPersistedState,
   isValidCorporateEmail,
   parsePersistedState,
+  sanitizeStateForLocalStorage,
 } from '../../src/services/persistence';
 import { isCognitoConfigured, validateCognitoPassword } from '../../src/services/cognitoAuth';
+import { isCloudApiConfigured, runLiveUnauthorizedSafetyDrill } from '../../src/services/cloudApi';
 
 describe('FloorPulse Persistence, Hydration & Privacy Invariants', () => {
   it('hydrates persisted state cleanly and preserves user mutations across reloads', () => {
@@ -55,5 +57,34 @@ describe('FloorPulse Persistence, Hydration & Privacy Invariants', () => {
 
   it('reports Cognito config status safely without crashing when env vars are absent', () => {
     expect(typeof isCognitoConfigured()).toBe('boolean');
+  });
+
+  it('reports Cloud API config safely and returns HTTP 401 on unauthorized safety drill', async () => {
+    expect(typeof isCloudApiConfigured()).toBe('boolean');
+    const drill = await runLiveUnauthorizedSafetyDrill();
+    expect(drill.httpStatus).toBe(401);
+  });
+
+  it('NEVER persists chat plaintext, safetyReports, or live commute share URLs to localStorage', () => {
+    const state = createDefaultPersistedState();
+    state.safetyReports = [
+      {
+        caseId: 'FP-SAFE-9999',
+        category: 'HARASSMENT_OR_DISRESPECT',
+        anonymous: true,
+        reporterLabel: 'Anonymous Employee',
+        summary: 'Confidential incident details',
+        submittedAtIso: new Date().toISOString(),
+        ownerScopedOnly: true,
+        resolutionStatus: 'RECEIVED',
+      },
+    ];
+    state.activeTrip.liveShareUrl = 'https://m.uber.com/ul/secret-trip-token';
+    state.messages[0].plaintext = 'Top secret DM message';
+
+    const sanitized = sanitizeStateForLocalStorage(state);
+    expect(sanitized.safetyReports).toEqual([]);
+    expect(sanitized.activeTrip.liveShareUrl).toBe('');
+    expect(sanitized.messages[0].plaintext).not.toContain('Top secret DM message');
   });
 });
