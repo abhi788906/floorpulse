@@ -1,0 +1,120 @@
+name: FloorPulse DevSecOps Pre & Post Merge Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  unit-tests-build-and-gate:
+    name: Unit Tests, TypeScript Build & Security Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Vitest unit tests
+        run: npm run test
+
+      - name: TypeScript typecheck & production build
+        run: npm run build
+
+      - name: Run FloorPulse DevSecOps static & privacy gate
+        run: npm run gate
+
+      - name: Audit production npm dependencies (high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+  checkov-terraform-iac:
+    name: Checkov Terraform IaC Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Checkov on Terraform & Amplify config
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform
+          framework: terraform
+          soft_fail: false
+          output_format: cli
+
+  semgrep-sast:
+    name: Semgrep SAST & OWASP Scan
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep SAST
+        run: >
+          semgrep scan
+          --config p/typescript
+          --config p/react
+          --config p/owasp-top-ten
+          --config p/secrets
+          --error
+          --exclude node_modules
+          --exclude dist
+          src/ amplify/ terraform/
+
+  trivy-vuln-and-secrets:
+    name: Trivy Vulnerability, IaC & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem & secret scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '1'
+          ignore-unfixed: true
+
+  edge-headers-and-terraform-validate:
+    name: Edge Security Headers & Terraform Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Terraform format & validate
+        working-directory: terraform
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Verify strict edge & CSP security headers
+        run: |
+          grep -q "Strict-Transport-Security" amplify.yml terraform/main.tf
+          grep -q "X-Frame-Options" amplify.yml terraform/main.tf
+          grep -q "X-Content-Type-Options" amplify.yml terraform/main.tf
+          grep -q "object-src 'none'" index.html
+          echo "PASS: Edge & CSP security headers verified."

@@ -1,0 +1,163 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --fp-bg: #f8fafc;
+  --fp-surface: #ffffff;
+  --fp-surface-elevated: #f1f5f9;
+  --fp-border: #e2e8f0;
+  --fp-text: #090d16;
+  --fp-text-muted: #475569;
+  --fp-cyan: #0284c7;
+  --fp-indigo: #4f46e5;
+  --fp-accent: #0284c7;
+  --fp-accent-strong: #0369a1;
+  --fp-accent-soft: rgba(2, 132, 199, 0.1);
+  --fp-warm: #d97706;
+  --fp-danger: #dc2626;
+  --fp-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-theme='dark'] {
+  --fp-bg: #050814;
+  --fp-surface: #0b1022;
+  --fp-surface-elevated: #111833;
+  --fp-border: rgba(148, 163, 184, 0.14);
+  --fp-text: #ffffff;
+  --fp-text-muted: #94a3b8;
+  --fp-cyan: #22d3ee;
+  --fp-indigo: #6366f1;
+  --fp-accent: #22d3ee;
+  --fp-accent-strong: #38bdf8;
+  --fp-accent-soft: rgba(34, 211, 238, 0.12);
+  --fp-warm: #f59e0b;
+  --fp-danger: #ef4444;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--fp-bg);
+  color: var(--fp-text);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-gradient-word {
+  background: linear-gradient(95deg, var(--fp-cyan) 0%, #38bdf8 48%, var(--fp-indigo) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.fp-pill-cta {
+  background: linear-gradient(95deg, #06b6d4 0%, #3b82f6 52%, #6366f1 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 26px rgba(6, 182, 212, 0.28);
+}
+
+.fp-pill-cta:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.fp-starfield {
+  background-image:
+    radial-gradient(1px 1px at 14% 22%, rgba(148, 163, 184, 0.28), transparent),
+    radial-gradient(1px 1px at 42% 68%, rgba(56, 189, 248, 0.25), transparent),
+    radial-gradient(1px 1px at 78% 18%, rgba(148, 163, 184, 0.24), transparent),
+    radial-gradient(1px 1px at 88% 72%, rgba(99, 102, 241, 0.28), transparent),
+    radial-gradient(600px 360px at 78% 36%, rgba(6, 182, 212, 0.11), transparent 70%);
+}
+
+[data-theme='light'] .fp-starfield {
+  background-image: radial-gradient(640px 360px at 78% 32%, rgba(2, 132, 199, 0.08), transparent 70%);
+}
+
+@keyframes fpRibbonFlow {
+  from {
+    stroke-dashoffset: 64;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.fp-ribbon-anim {
+  stroke-dasharray: 10 14;
+  animation: fpRibbonFlow 3.4s linear infinite;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fp-accent);
+  outline-offset: 2px;
+}
+
+.fp-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 10px;
+  z-index: 9999;
+  background: var(--fp-accent);
+  color: #050814;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fp-skip-link:focus {
+  left: 12px;
+}
+
+.fp-btn {
+  transition:
+    transform 160ms var(--fp-ease),
+    background-color 180ms var(--fp-ease),
+    border-color 180ms var(--fp-ease),
+    color 180ms var(--fp-ease),
+    filter 180ms var(--fp-ease);
+}
+
+.fp-btn:active {
+  transform: scale(0.97);
+}
+
+.fp-card {
+  background: var(--fp-surface);
+  border: 1px solid var(--fp-border);
+  border-radius: 18px;
+  transition:
+    transform 180ms var(--fp-ease),
+    border-color 180ms var(--fp-ease),
+    box-shadow 180ms var(--fp-ease);
+}
+
+.fp-card:hover {
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
