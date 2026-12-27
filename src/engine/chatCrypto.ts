@@ -19,6 +19,9 @@ export interface ChatMessage {
   gifId?: string;
   jiraKey?: string;
   bridgedTo?: 'SLACK' | 'TEAMS' | null;
+  replyTo?: { senderName: string; snippet: string } | null;
+  /** Maps senderName -> single chosen emoji (WhatsApp invariant: 1 reaction per user per message) */
+  userReactions?: Record<string, string>;
   sentAtIso: string;
 }
 
@@ -341,4 +344,34 @@ export function advanceJiraStatus(status: JiraStatus): JiraStatus {
   const order: JiraStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
   const idx = order.indexOf(status);
   return order[(idx + 1) % order.length];
+}
+
+/**
+ * WhatsApp Reaction Invariant:
+ * Each user can have at most ONE emoji reaction per message.
+ * Clicking the same emoji removes it; clicking a different emoji replaces it.
+ */
+export function toggleUserReaction(
+  current: Record<string, string> | undefined,
+  userName: string,
+  emoji: string,
+): Record<string, string> {
+  const next = { ...(current ?? {}) };
+  if (next[userName] === emoji) {
+    delete next[userName];
+  } else {
+    next[userName] = emoji;
+  }
+  return next;
+}
+
+export function summarizeReactions(
+  userReactions: Record<string, string> | undefined,
+): Array<{ emoji: string; count: number }> {
+  if (!userReactions) return [];
+  const counts = new Map<string, number>();
+  for (const emoji of Object.values(userReactions)) {
+    counts.set(emoji, (counts.get(emoji) ?? 0) + 1);
+  }
+  return Array.from(counts.entries()).map(([emoji, count]) => ({ emoji, count }));
 }

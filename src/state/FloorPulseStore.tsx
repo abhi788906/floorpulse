@@ -16,7 +16,9 @@ import type { FloorId } from '../data/officeFloorplan';
 import type {
   ActiveCommuteTrip,
   CarpoolRide,
+  CommuteHistoryEntry,
   CultureBeaconItem,
+  EmergencyContact,
 } from '../engine/commuteAndBeacons';
 import type {
   PromotionMilestone,
@@ -62,6 +64,10 @@ interface FloorPulseContextValue {
   setCarpools: React.Dispatch<React.SetStateAction<CarpoolRide[]>>;
   activeTrip: ActiveCommuteTrip;
   setActiveTrip: React.Dispatch<React.SetStateAction<ActiveCommuteTrip>>;
+  emergencyContact: EmergencyContact;
+  setEmergencyContact: (contact: EmergencyContact) => void;
+  tripHistory: CommuteHistoryEntry[];
+  addTripHistoryEntry: (entry: CommuteHistoryEntry) => void;
   milestones: PromotionMilestone[];
   setMilestones: React.Dispatch<React.SetStateAction<PromotionMilestone[]>>;
   quests: TeamQuest[];
@@ -225,6 +231,12 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       activeTrip: typeof updater === 'function' ? updater(prev.activeTrip) : updater,
     }));
 
+  const setEmergencyContact = (contact: EmergencyContact) =>
+    setState((prev) => ({ ...prev, emergencyContact: contact }));
+
+  const addTripHistoryEntry = (entry: CommuteHistoryEntry) =>
+    setState((prev) => ({ ...prev, tripHistory: [entry, ...prev.tripHistory] }));
+
   const setMilestones: React.Dispatch<React.SetStateAction<PromotionMilestone[]>> = (updater) =>
     setState((prev) => ({
       ...prev,
@@ -296,6 +308,10 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setCarpools,
         activeTrip: state.activeTrip,
         setActiveTrip,
+        emergencyContact: state.emergencyContact,
+        setEmergencyContact,
+        tripHistory: state.tripHistory,
+        addTripHistoryEntry,
         milestones: state.milestones,
         setMilestones,
         quests: state.quests,

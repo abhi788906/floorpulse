@@ -5,12 +5,15 @@ import {
   type PresenceStatus,
 } from './amplifyClient';
 import {
+  DEFAULT_EMERGENCY_CONTACT,
   INITIAL_BEACONS,
   INITIAL_CARPOOLS,
   INITIAL_COMPANY_CAB,
   type ActiveCommuteTrip,
   type CarpoolRide,
+  type CommuteHistoryEntry,
   type CultureBeaconItem,
+  type EmergencyContact,
 } from '../engine/commuteAndBeacons';
 import {
   INITIAL_MILESTONES,
@@ -47,6 +50,8 @@ export interface PersistedFloorPulseState {
   beacons: CultureBeaconItem[];
   carpools: CarpoolRide[];
   activeTrip: ActiveCommuteTrip;
+  emergencyContact: EmergencyContact;
+  tripHistory: CommuteHistoryEntry[];
   milestones: PromotionMilestone[];
   quests: TeamQuest[];
   safetyReports: SafetyReportReceipt[];
@@ -80,6 +85,8 @@ export function createDefaultPersistedState(): PersistedFloorPulseState {
     beacons: INITIAL_BEACONS,
     carpools: INITIAL_CARPOOLS,
     activeTrip: INITIAL_COMPANY_CAB,
+    emergencyContact: DEFAULT_EMERGENCY_CONTACT,
+    tripHistory: [],
     milestones: INITIAL_MILESTONES,
     quests: INITIAL_QUESTS,
     safetyReports: [],
@@ -116,6 +123,9 @@ export function parsePersistedState(raw: string | null): PersistedFloorPulseStat
       geofence: mergedGeofence,
       beacons: Array.isArray(parsed.beacons) ? parsed.beacons : defaults.beacons,
       carpools: Array.isArray(parsed.carpools) ? parsed.carpools : defaults.carpools,
+      activeTrip: { ...defaults.activeTrip, ...(parsed.activeTrip ?? {}) },
+      emergencyContact: { ...defaults.emergencyContact, ...(parsed.emergencyContact ?? {}) },
+      tripHistory: Array.isArray(parsed.tripHistory) ? parsed.tripHistory : [],
       milestones: Array.isArray(parsed.milestones) ? parsed.milestones : defaults.milestones,
       quests: Array.isArray(parsed.quests) ? parsed.quests : defaults.quests,
       safetyReports: Array.isArray(parsed.safetyReports) ? parsed.safetyReports : [],
