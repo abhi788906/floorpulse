@@ -155,10 +155,11 @@ fi
 
 HEALTH_CODE="$(curl -sS -o /dev/null -w "%{http_code}" "${API_BASE_URL}/health")"
 SAFETY_UNAUTH_CODE="$(curl -sS -o /dev/null -w "%{http_code}" "${API_BASE_URL}/safety")"
-if [[ "${HEALTH_CODE}" == "200" && "${SAFETY_UNAUTH_CODE}" == "401" ]]; then
-  echo "PASS: Live AWS API /health -> HTTP 200, unauthenticated /safety -> HTTP 401 (Cognito JWT Authorizer enforced!)"
+WORKSPACE_UNAUTH_CODE="$(curl -sS -o /dev/null -w "%{http_code}" "${API_BASE_URL}/workspace")"
+if [[ "${HEALTH_CODE}" == "200" && "${SAFETY_UNAUTH_CODE}" == "401" && "${WORKSPACE_UNAUTH_CODE}" == "401" ]]; then
+  echo "PASS: Live AWS API /health -> 200, unauth /safety -> 401, unauth /workspace -> 401 (Zero public presence exposure!)"
 else
-  echo "FAIL: Expected /health=200 and unauth /safety=401, got /health=${HEALTH_CODE}, /safety=${SAFETY_UNAUTH_CODE}"
+  echo "FAIL: Expected /health=200, /safety=401, /workspace=401; got ${HEALTH_CODE}, ${SAFETY_UNAUTH_CODE}, ${WORKSPACE_UNAUTH_CODE}"
   exit 1
 fi
 
