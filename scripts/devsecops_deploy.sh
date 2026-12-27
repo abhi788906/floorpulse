@@ -5,9 +5,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TF_DIR="${ROOT_DIR}/terraform"
 AWS_REGION="${AWS_REGION:-ap-south-1}"
 BRANCH_NAME="${BRANCH_NAME:-main}"
+DIST_ZIP="/tmp/floorpulse-dist-$$.zip"
+
+cleanup() {
+  rm -f "${DIST_ZIP}" "${TF_DIR}/tfplan"
+}
+trap cleanup EXIT
 
 echo "============================================================"
-echo "  FloorPulse Local DevSecOps Pipeline (Pre -> Deploy -> Post)"
+echo "  FloorPulse Local DevSecOps Pipeline (Zero GitHub Keys)"
 echo "============================================================"
 
 # ------------------------------------------------------------
@@ -30,26 +36,14 @@ else
   echo "WARN: trivy not found locally (enforced in GitHub Actions CI)."
 fi
 
-# Verify AWS identity before touching infrastructure
 aws sts get-caller-identity --output table >/dev/null
 echo "PASS: AWS CLI credentials verified."
 
 # ------------------------------------------------------------
-# STAGE 2: TERRAFORM AMPLIFY HOSTING PROVISIONING
+# STAGE 2: TERRAFORM STANDALONE AMPLIFY HOSTING PROVISIONING
 # ------------------------------------------------------------
 echo ""
-echo "[Stage 2/4] Provisioning AWS Amplify Hosting via Terraform (${AWS_REGION})..."
-
-# Obtain GitHub OAuth token in-memory only (never written to disk or printed)
-if [[ -z "${TF_VAR_github_access_token:-}" ]]; then
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    export TF_VAR_github_access_token="$(gh auth token)"
-  else
-    echo "FAIL: Set TF_VAR_github_access_token or authenticate with 'gh auth login'."
-    exit 1
-  fi
-fi
-
+echo "[Stage 2/4] Provisioning Standalone AWS Amplify Hosting via Terraform (${AWS_REGION})..."
 cd "${TF_DIR}"
 terraform init -input=false
 terraform validate
@@ -63,21 +57,33 @@ echo "PASS: Terraform provisioned Amplify App ID: ${APP_ID}"
 echo "PASS: Target Live URL: ${LIVE_URL}"
 
 # ------------------------------------------------------------
-# STAGE 3: TRIGGER & MONITOR AMPLIFY RELEASE BUILD
+# STAGE 3: LOCAL ARTIFACT ZIP UPLOAD & AMPLIFY DEPLOYMENT
 # ------------------------------------------------------------
 echo ""
-echo "[Stage 3/4] Triggering AWS Amplify Release Build for branch '${BRANCH_NAME}'..."
-JOB_ID="$(aws amplify start-job \
+echo "[Stage 3/4] Packaging verified dist/ and deploying directly to AWS Amplify..."
+cd "${ROOT_DIR}/dist"
+zip -qr "${DIST_ZIP}" .
+
+DEPLOY_JSON="$(aws amplify create-deployment \
   --region "${AWS_REGION}" \
   --app-id "${APP_ID}" \
   --branch-name "${BRANCH_NAME}" \
-  --job-type RELEASE \
-  --query 'jobSummary.jobId' \
-  --output text)"
+  --output json)"
 
-echo "Amplify Job ID: ${JOB_ID} — waiting for build to succeed..."
+JOB_ID="$(printf '%s' "${DEPLOY_JSON}" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.jobId);")"
+UPLOAD_URL="$(printf '%s' "${DEPLOY_JSON}" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.zipUploadUrl);")"
 
-MAX_ATTEMPTS=60
+curl -sS --fail -X PUT -T "${DIST_ZIP}" "${UPLOAD_URL}"
+
+aws amplify start-deployment \
+  --region "${AWS_REGION}" \
+  --app-id "${APP_ID}" \
+  --branch-name "${BRANCH_NAME}" \
+  --job-id "${JOB_ID}" >/dev/null
+
+echo "Amplify Local Artifact Job ID: ${JOB_ID} — waiting for deployment..."
+
+MAX_ATTEMPTS=40
 ATTEMPT=0
 STATUS="PENDING"
 while [[ "${ATTEMPT}" -lt "${MAX_ATTEMPTS}" ]]; do
@@ -88,7 +94,7 @@ while [[ "${ATTEMPT}" -lt "${MAX_ATTEMPTS}" ]]; do
     --job-id "${JOB_ID}" \
     --query 'job.summary.status' \
     --output text)"
-  echo "  [poll $((ATTEMPT + 1))/${MAX_ATTEMPTS}] Amplify build status: ${STATUS}"
+  echo "  [poll $((ATTEMPT + 1))/${MAX_ATTEMPTS}] Amplify deploy status: ${STATUS}"
   if [[ "${STATUS}" == "SUCCEED" ]]; then
     break
   fi
@@ -97,11 +103,11 @@ while [[ "${ATTEMPT}" -lt "${MAX_ATTEMPTS}" ]]; do
     exit 1
   fi
   ATTEMPT=$((ATTEMPT + 1))
-  sleep 10
+  sleep 5
 done
 
 if [[ "${STATUS}" != "SUCCEED" ]]; then
-  echo "FAIL: Timed out waiting for Amplify build ${JOB_ID} (last status: ${STATUS})"
+  echo "FAIL: Timed out waiting for Amplify deploy ${JOB_ID} (last status: ${STATUS})"
   exit 1
 fi
 
@@ -139,6 +145,6 @@ fi
 
 echo ""
 echo "============================================================"
-echo "  DEPLOY COMPLETE & POST-DEPLOY AUDIT PASSED!"
+echo "  LOCAL DEVSECOPS DEPLOY COMPLETE & POST-AUDIT PASSED!"
 echo "  Live URL: ${LIVE_URL}"
 echo "============================================================"

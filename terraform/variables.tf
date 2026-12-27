@@ -16,21 +16,8 @@ variable "environment" {
   default     = "prod"
 }
 
-variable "github_repository" {
-  description = "Public GitHub repository URL for FloorPulse"
-  type        = string
-  default     = "https://github.com/abhi788906/floorpulse"
-}
-
-variable "github_access_token" {
-  description = "GitHub PAT with repo webhook access (passed via TF_VAR_github_access_token, never committed)"
-  type        = string
-  sensitive   = true
-  default     = null
-}
-
 variable "branch_name" {
-  description = "Git branch connected to AWS Amplify Hosting"
+  description = "Amplify Hosting branch name for local artifact releases"
   type        = string
   default     = "main"
 }

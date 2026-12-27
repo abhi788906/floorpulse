@@ -22,33 +22,12 @@ provider "aws" {
   }
 }
 
+# Standalone AWS Amplify Hosting app (zero GitHub deploy keys or webhooks).
+# Production artifacts are built, scanned, and uploaded locally via scripts/devsecops_deploy.sh.
 resource "aws_amplify_app" "floorpulse" {
-  name                     = "${var.project_name}-${var.environment}"
-  repository               = var.github_repository
-  access_token             = var.github_access_token
-  platform                 = "WEB"
-  enable_branch_auto_build = true
+  name                        = "${var.project_name}-${var.environment}"
+  platform                    = "WEB"
   enable_auto_branch_creation = false
-
-  build_spec = <<-EOT
-    version: 1
-    frontend:
-      phases:
-        preBuild:
-          commands:
-            - npm ci
-        build:
-          commands:
-            - npm run test
-            - npm run build
-      artifacts:
-        baseDirectory: dist
-        files:
-          - '**/*'
-      cache:
-        paths:
-          - node_modules/**/*
-  EOT
 
   custom_rule {
     source = "</^[^.]+$|\\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>"
@@ -82,5 +61,5 @@ resource "aws_amplify_branch" "main" {
   branch_name       = var.branch_name
   framework         = "React - Vite"
   stage             = var.environment == "prod" ? "PRODUCTION" : "DEVELOPMENT"
-  enable_auto_build = true
+  enable_auto_build = false
 }
