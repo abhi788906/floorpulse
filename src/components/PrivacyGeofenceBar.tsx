@@ -60,37 +60,42 @@ export const PrivacyGeofenceBar: React.FC = () => {
 
   return (
     <div
-      className="border-t py-2.5 px-4 text-xs"
+      className="border-t py-2 px-4 sm:px-6 text-xs"
       style={{
-        background: theme === 'dark' ? 'rgba(11, 16, 34, 0.85)' : 'rgba(241, 245, 249, 0.94)',
+        background: theme === 'dark' ? 'rgba(8, 12, 26, 0.88)' : 'rgba(248, 250, 252, 0.96)',
         borderColor: 'var(--fp-border)',
         color: 'var(--fp-text-muted)',
       }}
     >
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           {geofence.monitoringActive ? (
-            <ShieldCheck className="h-4 w-4 text-cyan-400 shrink-0" />
+            <ShieldCheck className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
           ) : (
-            <MapPinOff className="h-4 w-4 text-amber-400 shrink-0" />
+            <MapPinOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
           )}
 
           {geofence.monitoringActive ? (
-            <span>
-              <strong style={{ color: 'var(--fp-text)' }}>Office Wi-Fi + GPS Geofence Locked</strong>{' '}
-              &middot;{' '}
-              <span className="font-semibold" style={{ color: 'var(--fp-cyan)' }}>
+            <span className="truncate">
+              <strong style={{ color: 'var(--fp-text)' }}>Geofence Locked</strong> &middot;{' '}
+              <span style={{ color: 'var(--fp-cyan)' }}>
                 {session.officeName} ({geofence.deskCoords?.x}, {geofence.deskCoords?.y})
               </span>{' '}
               &middot;{' '}
               <span className="font-mono tabular-nums">
-                {lastDistanceMeters}m / {DEFAULT_CAMPUS_PERIMETER.radiusMeters}m
+                {lastDistanceMeters}m/{DEFAULT_CAMPUS_PERIMETER.radiusMeters}m
+              </span>
+              <span className="hidden lg:inline ml-2 font-mono text-[11px] opacity-75">
+                &middot;{' '}
+                {session.mode === 'AMPLIFY_AUTH' && isCloudLive
+                  ? 'Live AWS Sync'
+                  : 'Guest Sandbox'}
               </span>
             </span>
           ) : (
             <span>
-              <strong className="text-amber-400">Off-Campus Privacy Shield Engaged</strong> &middot;{' '}
-              Monitoring stopped &amp; floor coordinates wiped (<code className="font-mono">null</code>)
+              <strong className="text-amber-400">Off-Campus Wiped</strong> &middot;{' '}
+              <code className="font-mono">deskCoords = null</code>
               {lastServerWipeReceipt && (
                 <span className="ml-1.5 font-mono text-emerald-400">
                   &middot; {lastServerWipeReceipt}
@@ -100,55 +105,30 @@ export const PrivacyGeofenceBar: React.FC = () => {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border"
-            style={{
-              background: session.mode === 'AMPLIFY_AUTH' && isCloudLive
-                ? 'rgba(16, 185, 129, 0.12)'
-                : 'rgba(99, 102, 241, 0.1)',
-              borderColor: session.mode === 'AMPLIFY_AUTH' && isCloudLive
-                ? 'rgba(16, 185, 129, 0.4)'
-                : 'var(--fp-border)',
-              color: session.mode === 'AMPLIFY_AUTH' && isCloudLive ? '#34d399' : 'var(--fp-text-muted)',
-            }}
-          >
-            {session.mode === 'AMPLIFY_AUTH' && isCloudLive
-              ? 'Cognito · Live AWS Sync'
-              : 'Guest Sandbox · Sign In for Cloud Sync'}
-          </span>
-
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="fp-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border"
-            style={{
-              background: 'var(--fp-surface)',
-              borderColor: 'var(--fp-border)',
-              color: 'var(--fp-text)',
-            }}
+            className="fp-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap"
+            style={{ color: 'var(--fp-text-muted)' }}
           >
             {copiedInvite ? (
               <Check className="h-3.5 w-3.5 text-emerald-400" />
             ) : (
               <Share2 className="h-3.5 w-3.5" style={{ color: 'var(--fp-cyan)' }} />
             )}
-            {copiedInvite ? 'Invite Copied!' : 'Invite Team'}
+            <span>{copiedInvite ? 'Copied' : 'Invite'}</span>
           </button>
 
           <button
             type="button"
             onClick={handleRealGpsCheck}
             disabled={checkingGps}
-            className="fp-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border"
-            style={{
-              background: 'var(--fp-surface)',
-              borderColor: 'var(--fp-border)',
-              color: 'var(--fp-text)',
-            }}
+            className="fp-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap"
+            style={{ color: 'var(--fp-text-muted)' }}
           >
             <LocateFixed className="h-3.5 w-3.5" style={{ color: 'var(--fp-cyan)' }} />
-            {checkingGps ? 'Checking GPS...' : 'Verify Real GPS'}
+            <span>{checkingGps ? 'Checking...' : 'GPS'}</span>
           </button>
 
           <button

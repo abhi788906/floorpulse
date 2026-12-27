@@ -5,14 +5,13 @@ import {
   Coffee,
   Compass,
   GitBranch,
+  Home,
   MessageSquare,
   Moon,
   Search,
   ShieldAlert,
   Sun,
   User,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
 import { FloorPulseProvider, useFloorPulse } from './state/FloorPulseStore';
@@ -29,14 +28,16 @@ import { AuthAccountModal } from './components/AuthAccountModal';
 import { TeamChatPanel } from './components/TeamChatPanel';
 import { JiraIntegrationsHub } from './components/JiraIntegrationsHub';
 import { CommandPalette } from './components/CommandPalette';
+import { HomeLandingPage } from './components/HomeLandingPage';
 import type { WorkspaceTab } from './services/amplifyClient';
 
 const NAV_TABS: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
-  { id: 'map', label: 'Office Map', shortLabel: 'Map', icon: <Compass className="h-4 w-4" /> },
-  { id: 'workhub', label: 'Chat & Jira', shortLabel: 'Chat', icon: <MessageSquare className="h-4 w-4" /> },
-  { id: 'commute', label: 'Safe Commute', shortLabel: 'Cab', icon: <Car className="h-4 w-4" /> },
-  { id: 'mindmap', label: 'KPI Growth', shortLabel: 'KPIs', icon: <GitBranch className="h-4 w-4" /> },
-  { id: 'safety', label: 'Safety Shield', shortLabel: 'Safety', icon: <ShieldAlert className="h-4 w-4" /> },
+  { id: 'home', label: 'Home', shortLabel: 'Home', icon: <Home className="h-3.5 w-3.5 shrink-0" /> },
+  { id: 'map', label: 'Map', shortLabel: 'Map', icon: <Compass className="h-3.5 w-3.5 shrink-0" /> },
+  { id: 'workhub', label: 'Chat', shortLabel: 'Chat', icon: <MessageSquare className="h-3.5 w-3.5 shrink-0" /> },
+  { id: 'commute', label: 'Commute', shortLabel: 'Cab', icon: <Car className="h-3.5 w-3.5 shrink-0" /> },
+  { id: 'mindmap', label: 'KPIs', shortLabel: 'KPIs', icon: <GitBranch className="h-3.5 w-3.5 shrink-0" /> },
+  { id: 'safety', label: 'Safety', shortLabel: 'Safe', icon: <ShieldAlert className="h-3.5 w-3.5 shrink-0" /> },
 ];
 
 const Shell: React.FC = () => {
@@ -47,11 +48,8 @@ const Shell: React.FC = () => {
     setActiveTab,
     session,
     userFloor,
-    geofence,
     channels,
     beacons,
-    leaveOfficeGeofence,
-    enterOfficeGeofence,
   } = useFloorPulse();
 
   const [accountOpen, setAccountOpen] = useState(false);
@@ -85,7 +83,7 @@ const Shell: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setActiveTab('map')}
+            onClick={() => setActiveTab('home')}
             className="flex items-center gap-2.5 shrink-0"
           >
             <div
@@ -100,7 +98,7 @@ const Shell: React.FC = () => {
             <div className="font-display font-bold text-lg tracking-tight">FloorPulse</div>
           </button>
 
-          <nav aria-label="Primary workspace navigation" className="hidden md:flex items-center gap-5">
+          <nav aria-label="Primary workspace navigation" className="hidden md:flex items-center gap-6">
             {NAV_TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -108,7 +106,7 @@ const Shell: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className="fp-btn inline-flex items-center gap-1.5 text-sm font-medium py-1.5 relative"
+                  className="fp-btn inline-flex items-center gap-1.5 text-sm font-medium py-1.5 relative whitespace-nowrap shrink-0"
                   style={{
                     color: active ? 'var(--fp-text)' : 'var(--fp-text-muted)',
                     borderBottom: active ? '2px solid var(--fp-cyan)' : '2px solid transparent',
@@ -126,30 +124,29 @@ const Shell: React.FC = () => {
             })}
           </nav>
 
-          <div className="flex items-center gap-2">
-            {/* Instant ⌘K Quick Jump */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Compact ⌘K Quick Jump */}
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label="Open quick jump search"
-              className="fp-btn inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs"
+              className="fp-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs whitespace-nowrap shrink-0"
               style={{
                 background: 'var(--fp-surface)',
                 borderColor: 'var(--fp-border)',
                 color: 'var(--fp-text-muted)',
               }}
             >
-              <Search className="h-3.5 w-3.5 text-cyan-400" />
-              <span className="hidden lg:inline">Quick Jump</span>
-              <kbd className="hidden sm:inline font-mono text-[10px] opacity-75">&#8984;K</kbd>
+              <Search className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+              <kbd className="hidden sm:inline font-mono text-[11px] opacity-80">&#8984;K</kbd>
             </button>
 
-            {/* Profile & Home Floor */}
+            {/* Profile / Cognito Sign In */}
             <button
               type="button"
               onClick={() => setAccountOpen(true)}
               aria-label="Open workspace profile and account settings"
-              className="fp-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold"
+              className="fp-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0"
               style={{
                 background: 'var(--fp-surface)',
                 borderColor: 'var(--fp-border)',
@@ -157,8 +154,8 @@ const Shell: React.FC = () => {
               }}
             >
               <User className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
-              <span className="hidden sm:inline max-w-[90px] truncate">
-                {session.userName.split(' ')[0]}
+              <span className="hidden sm:inline max-w-[96px] truncate">
+                {session.mode === 'AMPLIFY_AUTH' ? session.userName.split(' ')[0] : 'Sign In'}
               </span>
               <span className="font-mono text-[10px]" style={{ color: 'var(--fp-text-muted)' }}>
                 {userFloor}
@@ -169,40 +166,29 @@ const Shell: React.FC = () => {
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle light and dark theme"
-              className="fp-btn h-9 w-9 rounded-full border flex items-center justify-center shrink-0"
+              className="fp-btn h-8 w-8 rounded-lg border flex items-center justify-center shrink-0"
               style={{ background: 'var(--fp-surface)', borderColor: 'var(--fp-border)' }}
             >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={geofence.monitoringActive ? leaveOfficeGeofence : enterOfficeGeofence}
-              className="fp-btn fp-pill-cta hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold shrink-0"
-            >
-              {geofence.monitoringActive ? (
-                <>
-                  <Wifi className="h-3.5 w-3.5 shrink-0" />
-                  <span>In Office</span>
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3.5 w-3.5 shrink-0" />
-                  <span>Off Campus</span>
-                </>
-              )}
+              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
           </div>
         </div>
 
-        {/* Slim Privacy Geofence Control Strip */}
-        <PrivacyGeofenceBar />
+        {/* Slim Privacy Geofence Strip — shown inside active workspace tabs only (keeps Homepage clean) */}
+        {activeTab !== 'home' && <PrivacyGeofenceBar />}
       </header>
 
       <main
         id="main-workspace"
         className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12 space-y-8"
       >
+        {activeTab === 'home' && (
+          <HomeLandingPage
+            onOpenAuth={() => setAccountOpen(true)}
+            onOpenArchitecture={() => setArchModalOpen(true)}
+          />
+        )}
+
         {activeTab === 'map' && (
           <>
             {/* Compact, Action-First Employee Workspace Strip (Zero Marketing Fluff!) */}
@@ -360,7 +346,7 @@ const Shell: React.FC = () => {
       {/* Sticky Mobile Bottom Tab Bar (< md) */}
       <nav
         aria-label="Mobile workspace navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-xl px-1.5 py-2 grid grid-cols-5 gap-1"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-xl px-1.5 py-2 grid grid-cols-6 gap-1"
         style={{
           background: theme === 'dark' ? 'rgba(5, 8, 20, 0.95)' : 'rgba(255, 255, 255, 0.97)',
           borderColor: 'var(--fp-border)',

@@ -106,7 +106,7 @@ const FloorPulseContext = createContext<FloorPulseContextValue | null>(null);
 
 export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<PersistedFloorPulseState>(() => loadPersistedState());
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('map');
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('home');
   const [cloudSyncedAt, setCloudSyncedAt] = useState<string | null>(null);
   const [lastServerWipeReceipt, setLastServerWipeReceipt] = useState<string | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
