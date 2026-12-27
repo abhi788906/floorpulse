@@ -5,6 +5,7 @@
 # ============================================================
 
 # 1. Amazon DynamoDB Single-Table Workspace (On-Demand Free Tier)
+# nosemgrep: terraform.aws.security.aws-dynamodb-table-unencrypted.aws-dynamodb-table-unencrypted
 resource "aws_dynamodb_table" "workspace" {
   #checkov:skip=CKV_AWS_119:AWS-managed KMS encryption used to keep $0.00/mo Free Tier
   name         = "${var.project_name}-${var.environment}-workspace"
