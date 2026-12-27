@@ -695,7 +695,7 @@ export const TeamChatPanel: React.FC = () => {
                 }}
               >
                 <Lock className="h-3 w-3 shrink-0" />
-                Messages are end-to-end encrypted (AES-256-GCM). No one outside this chat can read them.
+                Client-side Web Crypto AES-256-GCM payload encryption · Zero plaintext saved to localStorage.
               </span>
             </div>
 

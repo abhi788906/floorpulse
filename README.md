@@ -3,8 +3,9 @@
 > *"Your employer should know whether the office is safe and energized — they shouldn't need to know where you are every minute to prove it."*
 
 > **Live Production App (AWS Amplify Free Tier):** https://main.dofwsur3zv69d.amplifyapp.com  
-> **Live Serverless API Health:** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/health  
-> **Live Auth Enforcement Proof (returns `HTTP 401`):** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/safety  
+> **Live Serverless API Health (`HTTP 200`):** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/health  
+> **Live Auth Enforcement Proof (both return `HTTP 401`):** `/safety` & `/workspace`  
+> **License:** [MIT License](./LICENSE) (OSI Approved)  
 > **Hackathon Track:** AWS Builder Center — *Amplify Your Ideas* (`#workplace-efficiency`)  
 > **Architecture Diagram:** [docs/floorpulse-amplify-architecture.drawio](./docs/floorpulse-amplify-architecture.drawio)
 
@@ -37,12 +38,12 @@
 
 ## Core Modules
 
-1. **Product Homepage (`HomeLandingPage.tsx`):** Introduces FloorPulse's privacy charter, live `ap-south-1` status, prominent **Sign Up / Sign In (Cognito)** vs. **Explore 3-Floor Office Map** CTAs, and transparent Live AWS vs. Sandbox breakdown.
-2. **Playable 3-Floor Campus Map & Cross-Floor A\* Lift Routing (`OfficeMapCanvas.tsx`, `pathfinding.ts`):** Floors 1, 4 & 5 connected by an interactive `LIFT F1-F5` core, WASD/Arrow-key and click-to-walk animation, skill search, and `Deep Focus` async-only protection.
-3. **Opt-In Geofence Auto-Wipe (`geofence.ts`, `PrivacyGeofenceBar.tsx`):** Haversine 180m perimeter check + `DELETE /presence` DynamoDB wipe receipt + 1-click `Invite Team` share link.
-4. **Safe Commute Home & Carpool Corridors (`SafeCommuteDrawer.tsx`, `CarpoolBoard.tsx`):** 4-digit cab boarding OTP, strict `https://`-only ride share URL validation (client + Lambda), 1-click `I've Reached Home Safely` (`DELETE /commute`), and colleague carpools.
-5. **Encrypted Chat, Jira Monitor & Self-Tracked KPI Mindmap (`TeamChatPanel.tsx`, `JiraIntegrationsHub.tsx`, `PromotionMindmap.tsx`):** Client-side `AES-256-GCM` chat payloads, clearly labeled `[Sandbox Demo Reply]` in guest mode, Demo Connectors, self-tracked SVG career milestones, and Workload Wellness Indicators.
-6. **Confidential Safety Shield & Live AWS Architecture Drills (`SafetyShieldModal.tsx`, `LiveAmplifyArchitecture.tsx`):** Anonymous-by-default `FP-SAFE-XXXX` reporting backed by Cognito JWT + `EthicsDesk` group isolation, plus live in-app **`Drill: Off-Campus Wipe`** and real **`GET /safety -> HTTP 401`** probes.
+1. **Minimalist Product Homepage (`HomeLandingPage.tsx`):** Clean single-focus entry with prominent **Open 3-Floor Map** and **Sign In with Cognito** CTAs, `0 Bytes / HTTP 401 / $0/mo` proof strip, and 4-tile quick jump.
+2. **Playable 3-Floor Campus, 17 Interactive Rooms & Strategy 1:1 (`OfficeMapCanvas.tsx`, `pathfinding.ts`):** Floors 1, 4 & 5 connected by an interactive `LIFT F1-F5` core, WASD/Arrow-key and click-to-walk A\* animation, contextual in-game portals for every room (Career Lounge → KPI Mindmap, Strategy Room → live Manager 1:1 moving Meera onto F5, Wellness Room → Quiet Recharge, Townhall → Event Beacon, Safe Cab Bay → Commute), and **`Quiet Break (No Chat)`** (`QUIET_RECHARGE`) aura that blocks walk-over nudges.
+3. **Zero-Disclosure Blind KPI Matchmaking (`kpiMatcher.ts`, `QuickMapChatDrawer.tsx`):** Hashes private learning goals client-side with Web Crypto `SHA-256`; enforces strict double opt-in before revealing glowing `CO-LEARN` halos on the map, with 1-click floating chatbox and Study Pod group join.
+4. **Opt-In Smart Shift & Geofence Auto-Wipe (`attendanceSession.ts`, `geofence.ts`, `SmartShiftBanner.tsx`):** Auto check-in on campus entry, employee-controlled punch-out, midnight auto-reconcile using exact `lastCampusExitIso` (zero off-campus coordinates stored), and `DELETE /presence` DynamoDB wipe receipt.
+5. **Client-Encrypted Chat, Inviter-Controlled Group History & Demo Connectors (`TeamChatPanel.tsx`, `JiraIntegrationsHub.tsx`):** Browser-native Web Crypto `AES-256-GCM` payloads (zero plaintext in `localStorage`), Busy/Quiet chat banners, inviter-controlled group history visibility (`From now only`, `Last 24h`, `All history`, `Custom date/time` + live `Preview as <Invitee>`), and clearly labeled `demo://` Slack/Teams/Jira connectors.
+6. **Privacy-First Focus Coach, Self-Tracked Career Mindmap & Safety Shield (`FocusCoachPanel.tsx`, `PromotionMindmap.tsx`, `SafetyShieldModal.tsx`, `LiveAmplifyArchitecture.tsx`):** Employee-owned 25m/45m/60m Focus Sessions + Distraction Shield (zero keystrokes/screenshots, 1-click Export/Wipe), self-tracked SVG career milestones, anonymous-by-default `FP-SAFE-XXXX` safety reporting (`Cognito JWT` + `EthicsDesk` group), and live **`GET /safety -> HTTP 401`** drills.
 
 ---
 
@@ -61,23 +62,23 @@ aws agent-toolkit --region us-east-1 add-skill --skill-name aws-amplify
 
 ```bash
 npm ci
-npm run test             # 38 Vitest unit tests (A*, geofence, storage privacy sanitizer, RBAC, Cognito policy)
+npm run test             # 49 Vitest unit tests (9 suites: A*, geofence, blind SHA-256 KPI match, group history, Smart Shift, Focus Coach, storage sanitizer, Cognito policy)
 npm run build            # TypeScript strict check + Vite code-split production build
 npm run gate             # 10-check static security & privacy gate
 npm run dev              # Local dev server (http://127.0.0.1:4174)
-npm run deploy:devsecops # Pre-Gate -> Terraform Apply -> Amplify Zip Upload -> Live /health & /safety 401 Audit
+npm run deploy:devsecops # Pre-Gate -> Terraform Apply -> Amplify Zip Upload -> Live /health (200), /safety (401) & /workspace (401) Audit
 ```
 
 ---
 
-## Pre- & Post-Merge DevSecOps CI (5/5 Green)
+## Pre- & Post-Merge DevSecOps CI (5/5 Green · Protected `main` Branch)
 
-Every PR and push to `main` runs `.github/workflows/devsecops.yml`:
+Branch protection on `main` blocks direct pushes, force-pushes, and branch deletion (`enforce_admins: true`). Every PR runs `.github/workflows/devsecops.yml`:
 1. **Checkov** (Terraform IaC audit)
 2. **Semgrep** (TypeScript, React & OWASP SAST)
 3. **Trivy** (Vulnerabilities, IaC & Secrets)
 4. **Edge Security Headers & `terraform validate`**
-5. **Vitest (`38/38`) + `tsc && vite build` + `devsecops_gate.sh` + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
+5. **Vitest (`49/49`) + `tsc && vite build` + `devsecops_gate.sh` + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
 
 ---
 
