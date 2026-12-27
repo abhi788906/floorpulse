@@ -10,5 +10,18 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('aws-amplify') || id.includes('@aws-amplify') || id.includes('@aws-crypto')) {
+            return 'vendor-amplify';
+          }
+          if (id.includes('node_modules/react')) {
+            return 'vendor-react';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

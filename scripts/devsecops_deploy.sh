@@ -53,14 +53,21 @@ rm -f tfplan
 
 APP_ID="$(terraform output -raw amplify_app_id)"
 LIVE_URL="$(terraform output -raw amplify_live_url)"
+COGNITO_POOL_ID="$(terraform output -raw cognito_user_pool_id)"
+COGNITO_CLIENT_ID="$(terraform output -raw cognito_user_pool_client_id)"
 echo "PASS: Terraform provisioned Amplify App ID: ${APP_ID}"
+echo "PASS: Terraform provisioned Cognito User Pool: ${COGNITO_POOL_ID}"
 echo "PASS: Target Live URL: ${LIVE_URL}"
 
 # ------------------------------------------------------------
-# STAGE 3: LOCAL ARTIFACT ZIP UPLOAD & AMPLIFY DEPLOYMENT
+# STAGE 3: BUILD WITH COGNITO OUTPUTS & DEPLOY ARTIFACT ZIP
 # ------------------------------------------------------------
 echo ""
-echo "[Stage 3/4] Packaging verified dist/ and deploying directly to AWS Amplify..."
+echo "[Stage 3/4] Building Cognito-wired dist/ and deploying directly to AWS Amplify..."
+cd "${ROOT_DIR}"
+VITE_COGNITO_USER_POOL_ID="${COGNITO_POOL_ID}" \
+VITE_COGNITO_USER_POOL_CLIENT_ID="${COGNITO_CLIENT_ID}" \
+npm run build
 cd "${ROOT_DIR}/dist"
 zip -qr "${DIST_ZIP}" .
 

@@ -4,6 +4,7 @@ import {
   isValidCorporateEmail,
   parsePersistedState,
 } from '../../src/services/persistence';
+import { isCognitoConfigured, validateCognitoPassword } from '../../src/services/cognitoAuth';
 
 describe('FloorPulse Persistence, Hydration & Privacy Invariants', () => {
   it('hydrates persisted state cleanly and preserves user mutations across reloads', () => {
@@ -41,5 +42,18 @@ describe('FloorPulse Persistence, Hydration & Privacy Invariants', () => {
     expect(isValidCorporateEmail('abhishek@secada.in')).toBe(true);
     expect(isValidCorporateEmail('not-an-email')).toBe(false);
     expect(isValidCorporateEmail('user@localhost')).toBe(false);
+  });
+
+  it('enforces Cognito strong password policy (8+ chars, upper, lower, digit, symbol)', () => {
+    expect(validateCognitoPassword('short1!')).not.toBeNull();
+    expect(validateCognitoPassword('alllower1!')).not.toBeNull();
+    expect(validateCognitoPassword('ALLUPPER1!')).not.toBeNull();
+    expect(validateCognitoPassword('NoDigits!!')).not.toBeNull();
+    expect(validateCognitoPassword('NoSymbol12')).not.toBeNull();
+    expect(validateCognitoPassword('FloorPulse#2026')).toBeNull();
+  });
+
+  it('reports Cognito config status safely without crashing when env vars are absent', () => {
+    expect(typeof isCognitoConfigured()).toBe('boolean');
   });
 });

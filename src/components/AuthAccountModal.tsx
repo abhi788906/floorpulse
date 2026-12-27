@@ -1,13 +1,32 @@
 import React, { useState } from 'react';
-import { CheckCircle2, LogOut, RotateCcw, ShieldCheck, User, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  LogOut,
+  RotateCcw,
+  ShieldCheck,
+  User,
+  X,
+} from 'lucide-react';
 import { CAMPUS_FLOORS, type FloorId } from '../data/officeFloorplan';
 import { isValidCorporateEmail } from '../services/persistence';
+import {
+  cognitoConfirmSignUp,
+  cognitoSignIn,
+  cognitoSignOut,
+  cognitoSignUp,
+  isCognitoConfigured,
+  validateCognitoPassword,
+} from '../services/cognitoAuth';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 interface AuthAccountModalProps {
   open: boolean;
   onClose: () => void;
 }
+
+type AuthModeTab = 'SIGN_IN' | 'SIGN_UP' | 'CONFIRM' | 'PROFILE';
 
 export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClose }) => {
   const {
@@ -19,32 +38,128 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
     resetDemoState,
   } = useFloorPulse();
 
+  const cognitoReady = isCognitoConfigured();
+
+  const [tab, setTab] = useState<AuthModeTab>(
+    session.mode === 'AMPLIFY_AUTH' ? 'PROFILE' : cognitoReady ? 'SIGN_IN' : 'PROFILE',
+  );
   const [userName, setUserName] = useState(session.userName);
-  const [email, setEmail] = useState(session.email);
+  const [email, setEmail] = useState(session.mode === 'AMPLIFY_AUTH' ? session.email : '');
+  const [password, setPassword] = useState('');
+  const [confirmCode, setConfirmCode] = useState('');
   const [roleTitle, setRoleTitle] = useState(session.roleTitle);
   const [floor, setFloor] = useState<FloorId>(userFloor);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (!open) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleCognitoSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    if (!userName.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (!isValidCorporateEmail(email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    const pwErr = validateCognitoPassword(password);
+    if (pwErr) {
+      setError(pwErr);
+      return;
+    }
+    setBusy(true);
+    try {
+      await cognitoSignUp({ email, password, fullName: userName });
+      setNotice('Verification code sent to your email! Enter the 6-digit code below.');
+      setTab('CONFIRM');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign-up failed. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCognitoConfirm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await cognitoConfirmSignUp({ email, code: confirmCode });
+      const signedIn = await cognitoSignIn({ email, password });
+      signInProfile({
+        userName: signedIn.fullName || userName,
+        email: signedIn.email,
+        roleTitle,
+        floor,
+      });
+      setPassword('');
+      setConfirmCode('');
+      setNotice('Email verified & signed in with Amazon Cognito!');
+      window.setTimeout(() => onClose(), 800);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid verification code.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCognitoSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    if (!isValidCorporateEmail(email) || !password) {
+      setError('Enter your email and password.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const signedIn = await cognitoSignIn({ email, password });
+      signInProfile({
+        userName: signedIn.fullName,
+        email: signedIn.email,
+        roleTitle,
+        floor,
+      });
+      setPassword('');
+      setNotice('Signed in securely via Amazon Cognito SRP!');
+      window.setTimeout(() => onClose(), 700);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Incorrect email or password.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleProfileSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName.trim()) {
       setError('Please enter your display name.');
       return;
     }
-    if (!isValidCorporateEmail(email)) {
-      setError('Please enter a valid corporate email address.');
+    const validEmail = email.trim() || session.email;
+    if (!isValidCorporateEmail(validEmail)) {
+      setError('Please enter a valid email address.');
       return;
     }
     setError(null);
-    signInProfile({ userName, email, roleTitle, floor });
-    setSavedNotice(true);
+    signInProfile({ userName, email: validEmail, roleTitle, floor });
+    setNotice('Profile saved & synced across tabs!');
     window.setTimeout(() => {
-      setSavedNotice(false);
+      setNotice(null);
       onClose();
-    }, 900);
+    }, 700);
+  };
+
+  const handleSignOut = async () => {
+    await cognitoSignOut().catch(() => {});
+    signOutToSandbox();
+    setPassword('');
+    onClose();
   };
 
   const isDark = theme === 'dark';
@@ -52,10 +167,10 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
-      style={{ background: 'rgba(5, 8, 20, 0.78)' }}
+      style={{ background: 'rgba(5, 8, 20, 0.80)' }}
       role="dialog"
       aria-modal="true"
-      aria-label="Account and AWS Amplify profile settings"
+      aria-label="Amazon Cognito Sign In and Workspace Profile"
     >
       <div className="fp-card w-full max-w-md p-6 space-y-5">
         <div className="flex items-center justify-between gap-3">
@@ -65,12 +180,12 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
             </div>
             <div>
               <h2 className="font-display font-bold text-base">
-                {session.mode === 'AMPLIFY_AUTH' ? 'Workspace Profile' : 'Sign In / Customize Profile'}
+                {session.mode === 'AMPLIFY_AUTH' ? 'Amazon Cognito Account' : 'Sign In or Create Account'}
               </h2>
               <p className="text-[11px] font-mono" style={{ color: 'var(--fp-text-muted)' }}>
-                {session.mode === 'AMPLIFY_AUTH'
-                  ? 'Signed in · Persisted & synced across tabs'
-                  : 'Guest Sandbox · Persisted locally & synced'}
+                {cognitoReady
+                  ? 'Amazon Cognito SRP Auth · ap-south-1'
+                  : 'Local Sandbox Mode · Live Cognito on Amplify'}
               </p>
             </div>
           </div>
@@ -86,56 +201,57 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="space-y-1">
-            <label htmlFor="fp-prof-name" className="text-xs font-semibold">
-              Full Name
-            </label>
-            <input
-              id="fp-prof-name"
-              type="text"
-              required
-              value={userName}
-              onChange={(e) => setUserName(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none"
-              style={{
-                background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
-                borderColor: 'var(--fp-border)',
-                color: 'var(--fp-text)',
+        {/* Mode Switcher */}
+        <div
+          className="grid grid-cols-3 gap-1 p-1 rounded-xl border text-xs"
+          style={{ borderColor: 'var(--fp-border)', background: isDark ? 'rgba(5,8,20,0.6)' : '#f1f5f9' }}
+        >
+          {(
+            [
+              { id: 'SIGN_IN', label: 'Sign In' },
+              { id: 'SIGN_UP', label: 'Sign Up' },
+              { id: 'PROFILE', label: 'Profile' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setError(null);
+                setNotice(null);
+                setTab(item.id);
               }}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label htmlFor="fp-prof-email" className="text-xs font-semibold">
-              Corporate Email (Cognito Identity)
-            </label>
-            <input
-              id="fp-prof-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none font-mono"
+              className="fp-btn py-1.5 rounded-lg font-semibold"
               style={{
-                background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
-                borderColor: 'var(--fp-border)',
-                color: 'var(--fp-text)',
+                background: tab === item.id ? 'var(--fp-accent-soft)' : 'transparent',
+                color: tab === item.id ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
               }}
-            />
-          </div>
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
 
-          <div className="grid grid-cols-2 gap-3">
+        {/* Amazon Cognito Sign In */}
+        {tab === 'SIGN_IN' && (
+          <form onSubmit={(e) => void handleCognitoSignIn(e)} className="space-y-3.5">
+            {!cognitoReady && (
+              <div className="p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 text-[11px] text-amber-300">
+                Cognito pool env vars are injected during production deploy (`npm run deploy:devsecops`). Use the <strong>Profile</strong> tab for local preview.
+              </div>
+            )}
             <div className="space-y-1">
-              <label htmlFor="fp-prof-role" className="text-xs font-semibold">
-                Role Title
+              <label htmlFor="fp-signin-email" className="text-xs font-semibold">
+                Email Address
               </label>
               <input
-                id="fp-prof-role"
-                type="text"
-                value={roleTitle}
-                onChange={(e) => setRoleTitle(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                id="fp-signin-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
+                className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none font-mono"
                 style={{
                   background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
                   borderColor: 'var(--fp-border)',
@@ -145,45 +261,243 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="fp-prof-floor" className="text-xs font-semibold">
-                Home Floor
+              <label htmlFor="fp-signin-pw" className="text-xs font-semibold">
+                Password
               </label>
-              <select
-                id="fp-prof-floor"
-                value={floor}
-                onChange={(e) => setFloor(e.target.value as FloorId)}
-                className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+              <input
+                id="fp-signin-pw"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none"
                 style={{
                   background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
                   borderColor: 'var(--fp-border)',
                   color: 'var(--fp-text)',
                 }}
-              >
-                {CAMPUS_FLOORS.map((fl) => (
-                  <option key={fl.id} value={fl.id}>
-                    {fl.label} ({fl.id})
-                  </option>
-                ))}
-              </select>
+              />
             </div>
-          </div>
 
-          {error && <p className="text-xs text-red-400">{error}</p>}
+            {error && <p className="text-xs text-red-400">{error}</p>}
+            {notice && (
+              <p className="text-xs text-emerald-400 inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="h-4 w-4" /> {notice}
+              </p>
+            )}
 
-          {savedNotice && (
-            <div className="text-xs text-emerald-400 inline-flex items-center gap-1.5 font-semibold">
-              <CheckCircle2 className="h-4 w-4" /> Profile saved &amp; synced across tabs!
+            <button
+              type="submit"
+              disabled={busy || !cognitoReady}
+              className="fp-btn fp-pill-cta w-full py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              {busy ? 'Signing in...' : 'Sign In with Amazon Cognito'}
+            </button>
+          </form>
+        )}
+
+        {/* Amazon Cognito Sign Up */}
+        {tab === 'SIGN_UP' && (
+          <form onSubmit={(e) => void handleCognitoSignUp(e)} className="space-y-3">
+            <div className="space-y-1">
+              <label htmlFor="fp-signup-name" className="text-xs font-semibold">
+                Full Name
+              </label>
+              <input
+                id="fp-signup-name"
+                type="text"
+                required
+                value={userName}
+                onChange={(e) => setUserName(e.target.value)}
+                placeholder="Abhishek Gupta"
+                className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
             </div>
-          )}
 
-          <button
-            type="submit"
-            className="fp-btn fp-pill-cta w-full py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
-          >
-            <ShieldCheck className="h-4 w-4" />
-            Save Profile &amp; Sync Workspace
-          </button>
-        </form>
+            <div className="space-y-1">
+              <label htmlFor="fp-signup-email" className="text-xs font-semibold">
+                Email Address
+              </label>
+              <input
+                id="fp-signup-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
+                className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none font-mono"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="fp-signup-pw" className="text-xs font-semibold">
+                Password (8+ chars, upper, lower, number, symbol)
+              </label>
+              <input
+                id="fp-signup-pw"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="StrongPass!2026"
+                className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            </div>
+
+            {error && <p className="text-xs text-red-400">{error}</p>}
+            {notice && <p className="text-xs text-emerald-400">{notice}</p>}
+
+            <button
+              type="submit"
+              disabled={busy || !cognitoReady}
+              className="fp-btn fp-pill-cta w-full py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              {busy ? 'Creating Account...' : 'Create Cognito Account'}
+            </button>
+          </form>
+        )}
+
+        {/* Amazon Cognito 6-Digit Email Verification */}
+        {tab === 'CONFIRM' && (
+          <form onSubmit={(e) => void handleCognitoConfirm(e)} className="space-y-3.5">
+            <div className="p-3 rounded-xl border border-cyan-500/35 bg-cyan-500/10 text-xs text-cyan-300">
+              We sent a 6-digit verification code to <strong className="font-mono">{email}</strong>.
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="fp-verify-code" className="text-xs font-semibold">
+                6-Digit Verification Code
+              </label>
+              <input
+                id="fp-verify-code"
+                type="text"
+                inputMode="numeric"
+                required
+                value={confirmCode}
+                onChange={(e) => setConfirmCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="123456"
+                className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none font-mono"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            </div>
+
+            {error && <p className="text-xs text-red-400">{error}</p>}
+            {notice && <p className="text-xs text-emerald-400">{notice}</p>}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="fp-btn fp-pill-cta w-full py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
+            >
+              <KeyRound className="h-4 w-4" />
+              {busy ? 'Verifying...' : 'Verify Email & Sign In'}
+            </button>
+          </form>
+        )}
+
+        {/* Quick Workspace Profile & Floor Settings */}
+        {tab === 'PROFILE' && (
+          <form onSubmit={handleProfileSave} className="space-y-3.5">
+            <div className="space-y-1">
+              <label htmlFor="fp-prof-name" className="text-xs font-semibold">
+                Display Name
+              </label>
+              <input
+                id="fp-prof-name"
+                type="text"
+                required
+                value={userName}
+                onChange={(e) => setUserName(e.target.value)}
+                className="w-full px-3.5 py-2 rounded-xl text-sm border outline-none"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="fp-prof-role" className="text-xs font-semibold">
+                  Role Title
+                </label>
+                <input
+                  id="fp-prof-role"
+                  type="text"
+                  value={roleTitle}
+                  onChange={(e) => setRoleTitle(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                  style={{
+                    background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                    borderColor: 'var(--fp-border)',
+                    color: 'var(--fp-text)',
+                  }}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="fp-prof-floor" className="text-xs font-semibold">
+                  Home Floor
+                </label>
+                <select
+                  id="fp-prof-floor"
+                  value={floor}
+                  onChange={(e) => setFloor(e.target.value as FloorId)}
+                  className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                  style={{
+                    background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                    borderColor: 'var(--fp-border)',
+                    color: 'var(--fp-text)',
+                  }}
+                >
+                  {CAMPUS_FLOORS.map((fl) => (
+                    <option key={fl.id} value={fl.id}>
+                      {fl.label} ({fl.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {error && <p className="text-xs text-red-400">{error}</p>}
+            {notice && (
+              <div className="text-xs text-emerald-400 inline-flex items-center gap-1.5 font-semibold">
+                <CheckCircle2 className="h-4 w-4" /> {notice}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="fp-btn fp-pill-cta w-full py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Save Workspace Profile
+            </button>
+          </form>
+        )}
 
         <div
           className="pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
@@ -192,14 +506,11 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           {session.mode === 'AMPLIFY_AUTH' ? (
             <button
               type="button"
-              onClick={() => {
-                signOutToSandbox();
-                onClose();
-              }}
+              onClick={() => void handleSignOut()}
               className="fp-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border"
               style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
             >
-              <LogOut className="h-3.5 w-3.5" /> Switch to Guest
+              <LogOut className="h-3.5 w-3.5" /> Sign Out
             </button>
           ) : (
             <span className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>

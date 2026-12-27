@@ -40,6 +40,7 @@ import {
   SYNC_CHANNEL_NAME,
   type PersistedFloorPulseState,
 } from '../services/persistence';
+import { getActiveCognitoUser, isCognitoConfigured } from '../services/cognitoAuth';
 
 interface FloorPulseContextValue {
   theme: 'light' | 'dark';
@@ -102,6 +103,27 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.theme);
   }, [state.theme]);
+
+  // Hydrate active Amazon Cognito session on mount when live Cognito pool is configured
+  useEffect(() => {
+    if (!isCognitoConfigured()) return undefined;
+    let active = true;
+    getActiveCognitoUser().then((cognitoUser) => {
+      if (!active || !cognitoUser) return;
+      setState((prev) => ({
+        ...prev,
+        session: {
+          ...prev.session,
+          mode: 'AMPLIFY_AUTH',
+          userName: cognitoUser.fullName || prev.session.userName,
+          email: cognitoUser.email || prev.session.email,
+        },
+      }));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Persist to localStorage & broadcast live to sibling browser tabs
   useEffect(() => {
