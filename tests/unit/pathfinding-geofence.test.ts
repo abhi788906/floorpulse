@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildOfficeGrid, INITIAL_COLLEAGUES } from '../../src/data/officeFloorplan';
+import {
+  buildOfficeGrid,
+  CAMPUS_FLOORS,
+  ELEVATOR_POINT,
+  INITIAL_COLLEAGUES,
+} from '../../src/data/officeFloorplan';
 import { findShortestPath, isWalkable } from '../../src/engine/pathfinding';
 import {
   DEFAULT_CAMPUS_PERIMETER,
@@ -46,6 +51,19 @@ describe('A* Corporate Floorplan Pathfinding Engine', () => {
     const result = findShortestPath(grid, { x: 6, y: 5 }, { x: 6, y: 5 });
     expect(result.steps).toBe(0);
     expect(result.path).toEqual([{ x: 6, y: 5 }]);
+  });
+
+  it('supports multi-floor routing via the shared East Elevator Core across F1, F4, and F5', () => {
+    expect(CAMPUS_FLOORS.map((f) => f.id)).toEqual(['F1', 'F4', 'F5']);
+    expect(isWalkable(grid, ELEVATOR_POINT)).toBe(true);
+
+    const toLift = findShortestPath(grid, { x: 6, y: 5 }, ELEVATOR_POINT);
+    expect(toLift.steps).toBeGreaterThan(0);
+
+    for (const col of INITIAL_COLLEAGUES) {
+      const fromLift = findShortestPath(grid, ELEVATOR_POINT, col.coords);
+      expect(fromLift.path.length).toBeGreaterThan(1);
+    }
   });
 });
 
