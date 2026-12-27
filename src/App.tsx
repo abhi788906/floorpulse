@@ -30,6 +30,7 @@ import { JiraIntegrationsHub } from './components/JiraIntegrationsHub';
 import { CommandPalette } from './components/CommandPalette';
 import { HomeLandingPage } from './components/HomeLandingPage';
 import { FocusCoachPanel } from './components/FocusCoachPanel';
+import { SmartShiftBanner } from './components/SmartShiftBanner';
 import type { WorkspaceTab } from './services/amplifyClient';
 
 const NAV_TABS: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
@@ -269,6 +270,7 @@ const Shell: React.FC = () => {
             </section>
 
             {/* Primary Focus: Multi-Floor Interactive Office Map */}
+            <SmartShiftBanner />
             <div id="live-office-map">
               <OfficeMapCanvas />
             </div>

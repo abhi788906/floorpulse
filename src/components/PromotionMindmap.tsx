@@ -5,6 +5,7 @@ import {
   type KpiBranchId,
   type PromotionMilestone,
 } from '../engine/mindmapAndSafety';
+import { PRESET_COLEARN_TOPICS } from '../engine/kpiMatcher';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 const BRANCH_LAYOUT: Record<
@@ -18,7 +19,14 @@ const BRANCH_LAYOUT: Record<
 };
 
 export const PromotionMindmap: React.FC = () => {
-  const { theme, milestones, setMilestones } = useFloorPulse();
+  const {
+    theme,
+    milestones,
+    setMilestones,
+    myCoLearnTopics,
+    toggleMyCoLearnTopic,
+    setActiveTab,
+  } = useFloorPulse();
   const [selectedBranch, setSelectedBranch] = useState<KpiBranchId | 'all'>('all');
   const [newTitle, setNewTitle] = useState('');
   const [newBranch, setNewBranch] = useState<KpiBranchId>('efficiency');
@@ -69,7 +77,53 @@ export const PromotionMindmap: React.FC = () => {
   const isDark = theme === 'dark';
 
   return (
-    <div className="grid lg:grid-cols-12 gap-6 items-start">
+    <div className="space-y-6">
+      {/* Private Co-Learn Goal Selector (Feeds Zero-Disclosure SHA-256 Matcher on Map) */}
+      <div className="fp-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-1">
+          <div className="text-xs font-semibold">
+            Private Co-Learn Goals{' '}
+            <span className="font-mono text-[11px] font-normal" style={{ color: 'var(--fp-text-muted)' }}>
+              (SHA-256 blind-matched on Map · never exposed raw)
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {PRESET_COLEARN_TOPICS.map((topic) => {
+              const active = myCoLearnTopics.some((t) => t.id === topic.id);
+              return (
+                <button
+                  key={topic.id}
+                  type="button"
+                  onClick={() => toggleMyCoLearnTopic(topic)}
+                  className="fp-btn px-2.5 py-1 rounded-lg border text-xs font-medium"
+                  style={{
+                    background: active ? 'var(--fp-accent-soft)' : 'transparent',
+                    borderColor: active ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                    color: active ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                  }}
+                >
+                  {active ? '✓ ' : '+ '}
+                  {topic.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('map')}
+          className="fp-btn px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0"
+          style={{
+            background: 'var(--fp-surface)',
+            borderColor: 'var(--fp-border)',
+            color: 'var(--fp-cyan)',
+          }}
+        >
+          Check Map Matches &rarr;
+        </button>
+      </div>
+
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
       {/* Left: Luminous Interactive SVG Promotion Mindmap */}
       <div className="lg:col-span-7 min-w-0 fp-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -321,6 +375,7 @@ export const PromotionMindmap: React.FC = () => {
           </div>
         </form>
       </div>
+    </div>
     </div>
   );
 };

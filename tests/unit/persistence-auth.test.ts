@@ -85,6 +85,11 @@ describe('FloorPulse Persistence, Hydration & Privacy Invariants', () => {
     const sanitized = sanitizeStateForLocalStorage(state);
     expect(sanitized.safetyReports).toEqual([]);
     expect(sanitized.activeTrip.liveShareUrl).toBe('');
-    expect(sanitized.messages[0].plaintext).not.toContain('Top secret DM message');
+    expect(sanitized.messages).toEqual([]);
+
+    // Reloading sanitized storage restores readable default messages without leaking plaintext
+    const reloaded = parsePersistedState(JSON.stringify(sanitized));
+    expect(reloaded.messages.length).toBeGreaterThan(0);
+    expect(reloaded.messages[0].plaintext).not.toContain('[Encrypted payload');
   });
 });
