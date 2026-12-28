@@ -12,6 +12,7 @@
     "deploy:devsecops": "bash scripts/devsecops_deploy.sh"
   },
   "dependencies": {
+    "@aws-amplifygen3/backend-client-js": "^1.0.0",
     "aws-amplify": "^6.22.3",
     "lucide-react": "^0.469.0",
     "react": "^19.0.0",

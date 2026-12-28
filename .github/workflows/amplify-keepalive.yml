@@ -1,0 +1,23 @@
+name: Amplify Gen 3 Keep-Alive
+
+on:
+  schedule:
+    # Runs every 3 days at 04:00 UTC so the Free-plan Postgres 17 backend never pauses during judging
+    - cron: '0 4 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping FloorPulse live endpoints
+        run: |
+          curl -fsS --max-time 15 https://main.dofwsur3zv69d.amplifyapp.com >/dev/null
+          curl -fsS --max-time 15 https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/health >/dev/null
+          if [ -n "${{ vars.AMPLIFY_GEN3_URL }}" ]; then
+            curl -fsS --max-time 15 "${{ vars.AMPLIFY_GEN3_URL }}" >/dev/null
+          fi
+          echo "Keep-alive ping succeeded."

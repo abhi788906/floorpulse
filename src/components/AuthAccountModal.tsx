@@ -19,6 +19,11 @@ import {
   isCognitoConfigured,
   validateCognitoPassword,
 } from '../services/cognitoAuth';
+import {
+  gen3SignInOrSignUpJudge,
+  gen3UpsertPresence,
+  isAmplifyGen3Configured,
+} from '../services/amplifyGen3Client';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 interface AuthAccountModalProps {
@@ -39,6 +44,58 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
   } = useFloorPulse();
 
   const cognitoReady = isCognitoConfigured();
+  const gen3Ready = isAmplifyGen3Configured();
+
+  const handleJudgeQuickSignIn = async (persona: 'ARJUN' | 'PRIYA') => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    const judgeProfile =
+      persona === 'ARJUN'
+        ? {
+            userName: 'Arjun Mehta',
+            email: 'arjun.judge@floorpulse.demo',
+            roleTitle: 'Senior Cloud Engineer',
+            floor: 'F4' as FloorId,
+          }
+        : {
+            userName: 'Priya Nair',
+            email: 'priya.judge@floorpulse.demo',
+            roleTitle: 'Principal Cloud Architect',
+            floor: 'F4' as FloorId,
+          };
+    try {
+      if (gen3Ready) {
+        const res = await gen3SignInOrSignUpJudge(
+          judgeProfile.email,
+          'FloorPulseJudge#2027',
+          judgeProfile.userName,
+        );
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        await gen3UpsertPresence({
+          display_name: judgeProfile.userName,
+          role_title: judgeProfile.roleTitle,
+          floor: 4,
+          desk_x: persona === 'ARJUN' ? 14 : 6,
+          desk_y: persona === 'ARJUN' ? 6 : 4,
+          aura: 'OPEN',
+          in_campus: true,
+        });
+      }
+      signInProfile(judgeProfile);
+      setNotice(
+        gen3Ready
+          ? `Signed in as ${judgeProfile.userName} via Amplify Gen 3 Better Auth + Postgres 17 RLS!`
+          : `Signed in as ${judgeProfile.userName} (Judge Preview Mode).`,
+      );
+      window.setTimeout(() => onClose(), 750);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const [tab, setTab] = useState<AuthModeTab>(
     session.mode === 'AMPLIFY_AUTH' ? 'PROFILE' : cognitoReady ? 'SIGN_IN' : 'PROFILE',
@@ -199,6 +256,53 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* 1-Click Judge Mode (Amplify Gen 3 Better Auth + Postgres 17 RLS) */}
+        <div
+          className="rounded-xl border p-3.5 space-y-2.5"
+          style={{
+            borderColor: 'rgba(34, 211, 238, 0.32)',
+            background: isDark ? 'rgba(14, 24, 46, 0.72)' : '#f0f9ff',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-cyan-400">
+              1-Click Judge Mode {gen3Ready ? '· Live Gen 3 Postgres RLS' : '· Instant Preview'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                resetDemoState();
+                setNotice('Demo state reset cleanly.');
+              }}
+              className="fp-btn inline-flex items-center gap-1 text-[11px] font-mono text-slate-400 hover:text-cyan-300"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reset
+            </button>
+          </div>
+          <p className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+            Open two tabs and sign in as Arjun &amp; Priya to test live double opt-in SHA-256 matching and RLS isolation.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleJudgeQuickSignIn('ARJUN')}
+              className="fp-btn py-2 px-3 rounded-lg text-xs font-semibold border border-cyan-500/40 bg-cyan-500/15 text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-50"
+            >
+              Sign In as Arjun
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleJudgeQuickSignIn('PRIYA')}
+              className="fp-btn py-2 px-3 rounded-lg text-xs font-semibold border border-indigo-500/40 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25 disabled:opacity-50"
+            >
+              Sign In as Priya
+            </button>
+          </div>
         </div>
 
         {/* Mode Switcher */}

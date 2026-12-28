@@ -12,3 +12,8 @@ terraform/.build/
 *.tfstate
 *.tfstate.*
 *.tfvars
+
+# AWS Amplify Gen 3 local state & secrets (never commit)
+.amplify/
+.secrets/
+amplify.local.json

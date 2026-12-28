@@ -1,0 +1,115 @@
+/**
+ * 3-Persona PostgreSQL 17 RLS Verification Script (User A, User B, Signed-Out anon)
+ * Run against local stack or Amplify Gen 3 preview backend (never production):
+ *   AMPLIFY_BACKEND_URL=... AMPLIFY_BACKEND_PUBLISHABLE_KEY=... RLS_TEST_PASSWORD=... node tests/rls/verify-rls.mjs
+ */
+import crypto from 'node:crypto';
+import { createClientFromEnv } from '@aws-amplifygen3/backend-client-js';
+
+const password = process.env.RLS_TEST_PASSWORD || `FloorPulseRls#${crypto.randomBytes(6).toString('hex')}`;
+const runId = Date.now();
+const digest = crypto.createHash('sha256').update('aws solutions architect associate').digest('hex');
+
+async function createAuthedClient(tag) {
+  const client = createClientFromEnv();
+  const email = `rls-${tag}-${runId}@floorpulse.test`;
+  const signUp = await client.auth.signUp.email({ email, password, name: `Test ${tag}` });
+  if (signUp.error) throw new Error(`SignUp ${tag}: ${signUp.error.message}`);
+  const signIn = await client.auth.signIn.email({ email, password });
+  if (signIn.error) throw new Error(`SignIn ${tag}: ${signIn.error.message}`);
+  const sess = await client.auth.getSession();
+  const userId = sess.data?.session?.user?.id;
+  if (!userId) throw new Error(`Missing user id for ${tag}`);
+  return { client, email, userId };
+}
+
+async function main() {
+  const anon = createClientFromEnv();
+  const userA = await createAuthedClient('arjun');
+  const userB = await createAuthedClient('priya');
+  const userC = await createAuthedClient('rohan');
+
+  console.log('Created temporary RLS test users:', userA.email, userB.email, userC.email);
+
+  try {
+    // 1. Anon must be blocked from safety_reports, blind_kpi_hashes, employee_presence, commute_trips
+    const anonSafety = await anon.from('safety_reports').select('case_id');
+    const anonHashes = await anon.from('blind_kpi_hashes').select('goal_sha256');
+    const anonOk = Boolean(anonSafety.error) && Boolean(anonHashes.error);
+    console.log('1) Anon blocked (401/42501):', anonOk, { safetyCode: anonSafety.error?.code, hashCode: anonHashes.error?.code });
+
+    // 2. User A & B insert blind SHA-256 hashes (opted in); User C inserts same hash (NOT opted in)
+    await userA.client.from('blind_kpi_hashes').insert({ goal_sha256: digest, topic_hint: 'AWS SAA', open_to_collaborate: true });
+    await userB.client.from('blind_kpi_hashes').insert({ goal_sha256: digest, topic_hint: 'AWS SAA', open_to_collaborate: true });
+    await userC.client.from('blind_kpi_hashes').insert({ goal_sha256: digest, topic_hint: 'AWS SAA', open_to_collaborate: false });
+
+    // Direct table read by User A must return ONLY User A's 1 row (zero peer hashes leaked!)
+    const directReadA = await userA.client.from('blind_kpi_hashes').select('owner_id');
+    const directIsolated = directReadA.data?.length === 1 && directReadA.data[0].owner_id === userA.userId;
+    console.log('2) Direct blind_kpi_hashes owner-only RLS:', directIsolated, { rows: directReadA.data?.length });
+
+    // Mutual opt-in RPC must return ONLY User B (Priya), NEVER User C (Rohan who opted out)
+    const rpcMatches = await userA.client.rpc('find_mutual_colearners');
+    const matchedIds = (rpcMatches.data || []).map((r) => r.peer_id);
+    const doubleOptInOk = matchedIds.includes(userB.userId) && !matchedIds.includes(userC.userId);
+    console.log('3) Blind SHA-256 double opt-in RPC (Priya visible, Rohan invisible):', doubleOptInOk, { matchedIds });
+
+    // 3. Off-campus wipe invariant: User A goes off-campus -> User B must see 0 rows for User A
+    await userA.client.from('employee_presence').upsert({
+      owner_id: userA.userId,
+      display_name: 'Arjun',
+      floor: 4,
+      desk_x: null,
+      desk_y: null,
+      aura: 'OPEN',
+      in_campus: false,
+    });
+    const peerSeeOffCampus = await userB.client.from('employee_presence').select('owner_id').eq('owner_id', userA.userId);
+    const offCampusHidden = (peerSeeOffCampus.data?.length ?? 0) === 0;
+    console.log('4) Off-campus presence invisible to peers in Postgres RLS:', offCampusHidden);
+
+    // 4. Inviter-controlled study pod history cutoff enforced in Postgres RLS
+    const podId = `pod-aws-${runId}`;
+    await userA.client.from('pod_members').insert({
+      pod_id: podId,
+      user_id: userA.userId,
+      invited_by: userA.userId,
+      history_cutoff_at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    await userA.client.from('study_pod_messages').insert({
+      pod_id: podId,
+      sender_id: userA.userId,
+      sender_name: 'Arjun',
+      iv_b64: 'test-iv-1',
+      ciphertext: 'old-message-before-invite',
+      created_at: new Date(Date.now() - 30_000).toISOString(),
+    });
+    // Invite User B with "From now only" cutoff
+    const cutoffIso = new Date().toISOString();
+    await userA.client.from('pod_members').insert({
+      pod_id: podId,
+      user_id: userB.userId,
+      invited_by: userA.userId,
+      history_cutoff_at: cutoffIso,
+    });
+    const bMessagesBefore = await userB.client.from('study_pod_messages').select('ciphertext').eq('pod_id', podId);
+    const historyCutoffOk = (bMessagesBefore.data?.length ?? 0) === 0;
+    console.log('5) Inviter history cutoff enforced by Postgres RLS (0 old msgs):', historyCutoffOk);
+
+    const allPassed = anonOk && directIsolated && doubleOptInOk && offCampusHidden && historyCutoffOk;
+    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 5 KERNEL PROOFS PASSED' : 'FAILED');
+    process.exitCode = allPassed ? 0 : 1;
+  } finally {
+    // Clean up test rows by owner key
+    await userA.client.from('blind_kpi_hashes').delete().eq('owner_id', userA.userId);
+    await userB.client.from('blind_kpi_hashes').delete().eq('owner_id', userB.userId);
+    await userC.client.from('blind_kpi_hashes').delete().eq('owner_id', userC.userId);
+    await userA.client.from('employee_presence').delete().eq('owner_id', userA.userId);
+    console.log('Reminder: delete test users with aws amplifygen3 backend user delete --email <email> --yes');
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

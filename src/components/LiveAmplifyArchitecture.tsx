@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { useFloorPulse } from '../state/FloorPulseStore';
 import { runLiveUnauthorizedSafetyDrill } from '../services/cloudApi';
+import {
+  gen3RunLiveRlsDrills,
+  isAmplifyGen3Configured,
+  type Gen3RlsDrillResult,
+} from '../services/amplifyGen3Client';
 
 interface ServiceNode {
   id: string;
@@ -33,7 +38,9 @@ export const LiveAmplifyArchitecture: React.FC = () => {
   const [tick, setTick] = useState(0);
   const [unauthDrill, setUnauthDrill] = useState(false);
   const [drillProof, setDrillProof] = useState<string | null>(null);
+  const [rlsDrills, setRlsDrills] = useState<Gen3RlsDrillResult[]>([]);
   const [selectedPodId, setSelectedPodId] = useState<string>('ddb-vault');
+  const gen3Live = isAmplifyGen3Configured();
 
   useEffect(() => {
     if (paused) return undefined;
@@ -254,10 +261,19 @@ export const LiveAmplifyArchitecture: React.FC = () => {
                 setUnauthDrill(next);
                 setSelectedPodId('ddb-vault');
                 if (next) {
-                  const res = await runLiveUnauthorizedSafetyDrill();
-                  setDrillProof(res.detail);
+                  const [res, pgDrills] = await Promise.all([
+                    runLiveUnauthorizedSafetyDrill(),
+                    gen3Live ? gen3RunLiveRlsDrills() : Promise.resolve([]),
+                  ]);
+                  setRlsDrills(pgDrills);
+                  setDrillProof(
+                    pgDrills.length > 0
+                      ? `${res.detail} · Postgres 17 RLS: ${pgDrills.filter((d) => d.enforced).length}/${pgDrills.length} anon probes blocked`
+                      : res.detail,
+                  );
                 } else {
                   setDrillProof(null);
+                  setRlsDrills([]);
                 }
               }}
               className="fp-btn inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono border"
@@ -294,16 +310,36 @@ export const LiveAmplifyArchitecture: React.FC = () => {
 
         {/* Service Identity Bar */}
         {drillProof && (
-          <div
-            className="mx-5 mt-3 rounded-lg border px-3.5 py-2 text-xs font-mono flex items-center gap-2"
-            style={{
-              background: 'rgba(245, 158, 11, 0.12)',
-              borderColor: 'rgba(245, 158, 11, 0.45)',
-              color: '#fbbf24',
-            }}
-          >
-            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-            <span>{drillProof}</span>
+          <div className="mx-5 mt-3 space-y-2">
+            <div
+              className="rounded-lg border px-3.5 py-2 text-xs font-mono flex items-center gap-2"
+              style={{
+                background: 'rgba(245, 158, 11, 0.12)',
+                borderColor: 'rgba(245, 158, 11, 0.45)',
+                color: '#fbbf24',
+              }}
+            >
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+              <span>{drillProof}</span>
+            </div>
+            {rlsDrills.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {rlsDrills.map((d) => (
+                  <div
+                    key={d.drill}
+                    className="rounded-lg border px-3 py-2 text-[11px] font-mono"
+                    style={{
+                      background: 'rgba(16, 185, 129, 0.08)',
+                      borderColor: 'rgba(16, 185, 129, 0.35)',
+                      color: '#6ee7b7',
+                    }}
+                  >
+                    <div className="font-bold">{d.drill}</div>
+                    <div className="opacity-85 mt-0.5">{d.summary}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
         <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2">
