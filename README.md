@@ -2,14 +2,15 @@
 
 > *"Your employer should know whether the office is safe and energized — they shouldn't need to know where you are every minute to prove it."*
 
-> **Live Production App (AWS Amplify Free Tier):** https://main.dofwsur3zv69d.amplifyapp.com  
+> **Live Production App (AWS Amplify Gen 3 · Postgres 17 RLS · Free Plan):** https://floorpulse.amplify.app  
 > **Demo Video (2m 42s):** https://youtu.be/edn9DJOiN4I  
 > **AWS Builder Center Project Article:** https://builder.aws.com/project/3O62qonqvgXoN8JzkTAegbxLZui/floorpulse-an-office-map-where-leaving-campus-wipes-your-location-and-blind-sha-256-hashes-match-you-with-co-learners  
+> **AWS Agent Toolkit Proof:** [docs/agent-toolkit-proof.md](./docs/agent-toolkit-proof.md)  
 > **Live Serverless API Health (`HTTP 200`):** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/health  
-> **Live Auth Enforcement Proof (both return `HTTP 401`):** `/safety` & `/workspace`  
+> **Live Auth & Kernel RLS Enforcement Proofs:** `/safety` & `/workspace` (`HTTP 401`) + 18 PostgreSQL 17 RLS policies ([tests/rls/verify-rls.mjs](./tests/rls/verify-rls.mjs))  
 > **License:** [MIT License](./LICENSE) (OSI Approved)  
 > **Hackathon Track:** AWS Builder Center — *Amplify Your Ideas* (`#workplace-efficiency`)  
-> **Architecture Diagram:** [docs/floorpulse-amplify-architecture.drawio](./docs/floorpulse-amplify-architecture.drawio)
+> **Design System & Architecture:** [DESIGN.md](./DESIGN.md) · [docs/floorpulse-amplify-architecture.drawio](./docs/floorpulse-amplify-architecture.drawio)
 
 **FloorPulse** answers a hard engineering and ethical question: **can we build a hybrid workplace coordination platform where employees find colleagues, coordinate safe late-shift commutes, and report safety concerns — without turning the office into a surveillance system?**
 
