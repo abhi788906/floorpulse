@@ -3,6 +3,8 @@
 > *"Your employer should know whether the office is safe and energized — they shouldn't need to know where you are every minute to prove it."*
 
 > **Live Production App (AWS Amplify Free Tier):** https://main.dofwsur3zv69d.amplifyapp.com  
+> **Demo Video (2m 42s):** https://youtu.be/edn9DJOiN4I  
+> **AWS Builder Center Project Article:** https://builder.aws.com/project/3O62qonqvgXoN8JzkTAegbxLZui/floorpulse-an-office-map-where-leaving-campus-wipes-your-location-and-blind-sha-256-hashes-match-you-with-co-learners  
 > **Live Serverless API Health (`HTTP 200`):** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/health  
 > **Live Auth Enforcement Proof (both return `HTTP 401`):** `/safety` & `/workspace`  
 > **License:** [MIT License](./LICENSE) (OSI Approved)  
