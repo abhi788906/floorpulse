@@ -124,8 +124,11 @@ export const SafetyShieldPanel: React.FC = () => {
               </div>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
-              Your report is isolated under strict owner-scoped access controls and routed directly
-              to the independent Safety &amp; Ethics desk. Zero managers on your floor can view it.
+              Your report is isolated under strict Cognito JWT owner + EthicsDesk group controls.
+              Note: under statutory workplace laws (such as India&apos;s PoSH Act), formal Internal
+              Committee (IC) inquiries require submitting a signed complaint directly to your
+              organization&apos;s IC — use this receipt as your confidential draft &amp; timestamped
+              triage record.
             </p>
             <button
               type="button"
