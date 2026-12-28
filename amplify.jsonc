@@ -1,0 +1,27 @@
+// AWS Amplify Gen 3 configuration for FloorPulse (Basic Free Plan)
+{
+  "name": "floorpulse",
+  "env": {
+    "preview": {},
+    "production": {}
+  },
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run build",
+    "output_directory": "dist"
+  },
+  "spa_fallback": "/index.html",
+  "backend": {
+    "database": {
+      "maxBackendCapacityUnits": 1,
+      "backupRetentionDays": 1
+    },
+    "auth": {
+      "appName": "FloorPulse",
+      "emailAndPassword": {
+        "enabled": true,
+        "requireEmailVerification": false
+      }
+    }
+  }
+}
