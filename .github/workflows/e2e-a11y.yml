@@ -14,6 +14,7 @@ jobs:
   e2e-and-a11y:
     name: Real Browser E2E & WCAG Accessibility Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,13 +30,18 @@ jobs:
           npm ci
           npm run build
 
-      - name: Install Playwright & axe-core in isolated runner dir
+      - name: Install lightweight playwright-core & axe-core (uses preinstalled Chrome)
         run: |
           mkdir -p /tmp/fp-e2e
           cd /tmp/fp-e2e
-          npm init -y
-          npm install playwright @axe-core/playwright
-          npx playwright install --with-deps chromium
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright-core @axe-core/playwright
+          CHROME_BIN="$(command -v google-chrome || command -v chromium-browser || command -v chromium || true)"
+          if [ -z "$CHROME_BIN" ]; then
+            npx playwright-core install chromium
+          else
+            echo "Using preinstalled browser: $CHROME_BIN"
+          fi
 
       - name: Start preview server and run E2E + axe-core suite
         run: |
@@ -49,4 +55,5 @@ jobs:
             sleep 1
           done
           cp tests/e2e/run-e2e.mjs /tmp/fp-e2e/run-e2e.mjs
-          node /tmp/fp-e2e/run-e2e.mjs
+          E2E_CHROME_PATH="$(command -v google-chrome || command -v chromium-browser || command -v chromium || true)" \
+            node /tmp/fp-e2e/run-e2e.mjs

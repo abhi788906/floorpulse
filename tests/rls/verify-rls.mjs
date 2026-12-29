@@ -135,21 +135,25 @@ async function main() {
 
     // 8. Multiplayer Logout Grace Proof: User A signs in on-campus -> calls mark_presence_logged_out() ->
     // User B sees User A as aura='LOGGED_OUT' during the 3-minute grace window, then wipe_my_presence() hides immediately.
-    await userA.client.from('employee_presence').upsert({
-      owner_id: userA.userId,
-      display_name: 'Arjun',
-      floor: 4,
-      desk_x: 6,
-      desk_y: 5,
-      aura: 'OPEN',
-      in_campus: true,
-    });
+    const reUpsert = await userA.client.from('employee_presence').upsert(
+      {
+        owner_id: userA.userId,
+        display_name: 'Arjun',
+        floor: 4,
+        desk_x: 6,
+        desk_y: 5,
+        aura: 'OPEN',
+        in_campus: true,
+      },
+      { onConflict: 'owner_id' },
+    );
     const logoutRpc = await userA.client.rpc('mark_presence_logged_out');
     const peerSeeLoggedOut = await userB.client
       .from('employee_presence')
       .select('owner_id,aura,logged_out_at')
       .eq('owner_id', userA.userId);
     const loggedOutGraceOk =
+      !reUpsert.error &&
       !logoutRpc.error &&
       peerSeeLoggedOut.data?.length === 1 &&
       peerSeeLoggedOut.data[0].aura === 'LOGGED_OUT' &&

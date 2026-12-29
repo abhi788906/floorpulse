@@ -85,47 +85,47 @@ export const LiveAmplifyArchitecture: React.FC = () => {
       gateProof: 'Vitest zero-wall-clipping & cross-floor tests PASS',
     },
     {
-      id: 'cognito',
-      name: 'cognito-jwt',
+      id: 'better-auth',
+      name: 'better-auth',
       stateLabel: 'Running',
       loadPct: 58,
       status: 'healthy',
-      sourceFile: 'amplify/auth/resource.ts',
-      control: 'Amazon Cognito email login + short-lived JWT identity claims',
+      sourceFile: 'amplify.jsonc',
+      control: 'AWS Amplify Gen 3 Better Auth email/password sessions + JWT claims',
       gateProof: 'Semgrep OWASP PASS · Zero credentials in client bundle',
     },
   ];
 
   const bottomLaneNodes: ServiceNode[] = [
     {
-      id: 'appsync',
-      name: 'appsync-gql',
-      stateLabel: unauthDrill ? '403 Enforced' : 'Running',
+      id: 'data-api',
+      name: 'pg17-data-api',
+      stateLabel: unauthDrill ? '401/42501 Enforced' : 'Running',
       loadPct: unauthDrill ? 92 : 68,
       status: unauthDrill ? 'blocked' : 'healthy',
-      sourceFile: 'amplify/data/resource.ts',
-      control: 'AWS AppSync GraphQL resolver-level auth + HTTPS-only URL sanitizer',
+      sourceFile: 'migrations/20261230041500_multiplayer_live_logout_grace.sql',
+      control: 'PostgreSQL 17 Data API + 3m logout grace & live multiplayer presence sync',
       gateProof: 'Semgrep SAST PASS · XSS & javascript: links blocked',
     },
     {
-      id: 'ddb-shared',
-      name: 'ddb-workspace',
+      id: 'pg-serverless',
+      name: 'aurora-pg17',
       stateLabel: 'Running',
       loadPct: 52,
       status: 'healthy',
-      sourceFile: 'amplify/data/resource.ts',
-      control: 'On-Demand DynamoDB for ephemeral Presence, Beacons, Carpools & KPIs',
-      gateProof: 'Idle cost $0.00/mo on AWS Free Tier',
+      sourceFile: 'amplify.jsonc',
+      control: 'Managed Aurora PostgreSQL 17 Serverless (1 ACU cap, Basic Free Plan)',
+      gateProof: 'Amplify Gen 3 Basic Plan · $0.00/mo idle cost',
     },
     {
       id: 'ddb-vault',
-      name: 'owner-vault',
-      stateLabel: unauthDrill ? '403 Blocked' : 'allow.owner()',
+      name: 'pg17-rls-vault',
+      stateLabel: unauthDrill ? '42501 Blocked' : '20+ RLS Policies',
       loadPct: 86,
       status: unauthDrill ? 'blocked' : 'healthy',
-      sourceFile: 'amplify/data/resource.ts',
-      control: 'Strict allow.owner() row-level isolation on SafetyReport & CommuteTrip',
-      gateProof: 'Checkov + DevSecOps Gate PASS · Anonymous-by-default PII strip',
+      sourceFile: 'migrations/20261230033000_fix_pod_rls_and_safety_privacy.sql',
+      control: 'Kernel Row-Level Security on safety_reports, blind_kpi_hashes & study pods',
+      gateProof: 'Checkov + DevSecOps Gate PASS · 10 live PostgreSQL 17 RLS proofs',
     },
   ];
 
@@ -207,9 +207,9 @@ export const LiveAmplifyArchitecture: React.FC = () => {
     >
       <div className="flex flex-wrap items-end justify-between gap-2">
         <p className="text-base sm:text-lg font-medium" style={{ color: 'var(--fp-text-muted)' }}>
-          Six zero-trust serverless modules across AWS Amplify in{' '}
+          Six zero-trust serverless modules on AWS Amplify Gen 3 in{' '}
           <span className="font-mono" style={{ color: 'var(--fp-text)' }}>
-            ap-south-1
+            us-east-1
           </span>
           . Click any service to inspect its real security control.
         </p>
@@ -231,7 +231,7 @@ export const LiveAmplifyArchitecture: React.FC = () => {
           <span className="text-xs font-medium inline-flex items-center gap-2" style={{ color: 'var(--fp-text-muted)' }}>
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
             {isCloudLive
-              ? `Live AWS API + DynamoDB Connected${cloudSyncedAt ? ` · Synced ${new Date(cloudSyncedAt).toLocaleTimeString()}` : ''}`
+              ? `Live AWS Amplify Gen 3 + PostgreSQL 17 RLS Connected${cloudSyncedAt ? ` · Synced ${new Date(cloudSyncedAt).toLocaleTimeString()}` : ''}`
               : 'Interactive DevSecOps Telemetry · Click any node to audit'}
           </span>
 
@@ -357,7 +357,7 @@ export const LiveAmplifyArchitecture: React.FC = () => {
           </div>
 
           <span className="text-xs font-mono" style={{ color: 'var(--fp-text-muted)' }}>
-            ap-south-1 &middot; standalone zero-key deploy
+            us-east-1 &middot; Amplify Gen 3 Basic Plan ($0/mo)
           </span>
         </div>
 
@@ -422,7 +422,7 @@ export const LiveAmplifyArchitecture: React.FC = () => {
         {/* 2-Lane Animated Packet Bus Architecture Stage */}
         <div className="px-5 py-5 space-y-4">
           <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
-            <span style={{ color: 'var(--fp-text-muted)' }}>ap-south-1a</span>
+            <span style={{ color: 'var(--fp-text-muted)' }}>us-east-1a</span>
             <span style={{ color: 'var(--fp-text-muted)' }}>presence-plane</span>
             <span
               className="font-semibold"
@@ -500,7 +500,7 @@ export const LiveAmplifyArchitecture: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
-            <span style={{ color: 'var(--fp-text-muted)' }}>ap-south-1b</span>
+            <span style={{ color: 'var(--fp-text-muted)' }}>us-east-1b</span>
             <span style={{ color: 'var(--fp-text-muted)' }}>amplify-gen2-vault</span>
             <span
               className="font-semibold"
