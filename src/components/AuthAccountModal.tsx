@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   KeyRound,
@@ -20,7 +20,10 @@ import {
   validateCognitoPassword,
 } from '../services/cognitoAuth';
 import {
+  gen3SignInEmail,
   gen3SignInOrSignUpJudge,
+  gen3SignOut,
+  gen3SignUpEmail,
   gen3UpsertPresence,
   isAmplifyGen3Configured,
 } from '../services/amplifyGen3Client';
@@ -37,6 +40,8 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
   const {
     theme,
     session,
+    activeTab,
+    setActiveTab,
     userFloor,
     signInProfile,
     signOutToSandbox,
@@ -45,6 +50,49 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
 
   const cognitoReady = isCognitoConfigured();
   const gen3Ready = isAmplifyGen3Configured();
+
+  const [tab, setTab] = useState<AuthModeTab>(
+    session.mode === 'AMPLIFY_AUTH' ? 'PROFILE' : gen3Ready || cognitoReady ? 'SIGN_IN' : 'PROFILE',
+  );
+  const [userName, setUserName] = useState(session.userName);
+  const [email, setEmail] = useState(session.mode === 'AMPLIFY_AUTH' ? session.email : '');
+  const [password, setPassword] = useState('');
+  const [confirmCode, setConfirmCode] = useState('');
+  const [roleTitle, setRoleTitle] = useState(session.roleTitle);
+  const [floor, setFloor] = useState<FloorId>(userFloor);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Sync form fields with active session whenever modal opens or persona switches
+  useEffect(() => {
+    if (!open) return;
+    setUserName(session.userName);
+    setEmail(session.mode === 'AMPLIFY_AUTH' ? session.email : '');
+    setRoleTitle(session.roleTitle);
+    setFloor(userFloor);
+    setError(null);
+    setNotice(null);
+  }, [open, session.userName, session.email, session.roleTitle, session.mode, userFloor]);
+
+  // Close modal on Escape key
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  const finishAuthAndClose = () => {
+    setPassword('');
+    setConfirmCode('');
+    if (activeTab === 'home') {
+      setActiveTab('map');
+    }
+    onClose();
+  };
 
   const handleJudgeQuickSignIn = async (persona: 'ARJUN' | 'PRIYA') => {
     setError(null);
@@ -75,7 +123,8 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           setError(res.error);
           return;
         }
-        await gen3UpsertPresence({
+        // Best-effort live Postgres presence sync — never blocks modal close
+        void gen3UpsertPresence({
           display_name: judgeProfile.userName,
           role_title: judgeProfile.roleTitle,
           floor: 4,
@@ -83,32 +132,16 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           desk_y: persona === 'ARJUN' ? 6 : 4,
           aura: 'OPEN',
           in_campus: true,
-        });
+        }).catch(() => {});
       }
       signInProfile(judgeProfile);
-      setNotice(
-        gen3Ready
-          ? `Signed in as ${judgeProfile.userName} via Amplify Gen 3 Better Auth + Postgres 17 RLS!`
-          : `Signed in as ${judgeProfile.userName} (Judge Preview Mode).`,
-      );
-      window.setTimeout(() => onClose(), 750);
+      finishAuthAndClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in right now.');
     } finally {
       setBusy(false);
     }
   };
-
-  const [tab, setTab] = useState<AuthModeTab>(
-    session.mode === 'AMPLIFY_AUTH' ? 'PROFILE' : cognitoReady ? 'SIGN_IN' : 'PROFILE',
-  );
-  const [userName, setUserName] = useState(session.userName);
-  const [email, setEmail] = useState(session.mode === 'AMPLIFY_AUTH' ? session.email : '');
-  const [password, setPassword] = useState('');
-  const [confirmCode, setConfirmCode] = useState('');
-  const [roleTitle, setRoleTitle] = useState(session.roleTitle);
-  const [floor, setFloor] = useState<FloorId>(userFloor);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -131,6 +164,21 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
     }
     setBusy(true);
     try {
+      if (gen3Ready) {
+        const res = await gen3SignUpEmail(email, password, userName);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        signInProfile({
+          userName: res.user?.name || userName,
+          email: res.user?.email || email,
+          roleTitle,
+          floor,
+        });
+        finishAuthAndClose();
+        return;
+      }
       await cognitoSignUp({ email, password, fullName: userName });
       setNotice('Verification code sent to your email! Enter the 6-digit code below.');
       setTab('CONFIRM');
@@ -154,10 +202,7 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
         roleTitle,
         floor,
       });
-      setPassword('');
-      setConfirmCode('');
-      setNotice('Email verified & signed in with Amazon Cognito!');
-      window.setTimeout(() => onClose(), 800);
+      finishAuthAndClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid verification code.');
     } finally {
@@ -175,6 +220,21 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
     }
     setBusy(true);
     try {
+      if (gen3Ready) {
+        const res = await gen3SignInEmail(email, password);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+        signInProfile({
+          userName: res.user?.name || userName || email.split('@')[0],
+          email: res.user?.email || email,
+          roleTitle,
+          floor,
+        });
+        finishAuthAndClose();
+        return;
+      }
       const signedIn = await cognitoSignIn({ email, password });
       signInProfile({
         userName: signedIn.fullName,
@@ -182,9 +242,7 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
         roleTitle,
         floor,
       });
-      setPassword('');
-      setNotice('Signed in securely via Amazon Cognito SRP!');
-      window.setTimeout(() => onClose(), 700);
+      finishAuthAndClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Incorrect email or password.');
     } finally {
@@ -205,15 +263,11 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
     }
     setError(null);
     signInProfile({ userName, email: validEmail, roleTitle, floor });
-    setNotice('Profile saved & synced across tabs!');
-    window.setTimeout(() => {
-      setNotice(null);
-      onClose();
-    }, 700);
+    finishAuthAndClose();
   };
 
   const handleSignOut = async () => {
-    await cognitoSignOut().catch(() => {});
+    await Promise.allSettled([gen3SignOut(), cognitoSignOut()]);
     signOutToSandbox();
     setPassword('');
     onClose();
@@ -227,9 +281,10 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
       style={{ background: 'rgba(5, 8, 20, 0.80)' }}
       role="dialog"
       aria-modal="true"
-      aria-label="Amazon Cognito Sign In and Workspace Profile"
+      aria-label="Sign In and Workspace Profile"
+      onClick={onClose}
     >
-      <div className="fp-card w-full max-w-md p-6 space-y-5">
+      <div className="fp-card w-full max-w-md p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-xl flex items-center justify-center bg-cyan-500/15 border border-cyan-500/35">
@@ -266,7 +321,7 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
 
         {/* Collapsible 1-Click Judge Mode (keeps employee sign-in clean while giving reviewers instant access) */}
         <details
-          open={gen3Ready}
+          open
           className="rounded-xl border p-3.5 space-y-2.5"
           style={{
             borderColor: 'rgba(34, 211, 238, 0.32)',

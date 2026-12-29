@@ -61,6 +61,12 @@ import {
   wipeCloudCommute,
   wipeCloudPresence,
 } from '../services/cloudApi';
+import {
+  gen3GetSession,
+  gen3UpsertPresence,
+  gen3WipePresenceWithReceipt,
+  isAmplifyGen3Configured,
+} from '../services/amplifyGen3Client';
 
 interface FloorPulseContextValue {
   theme: 'light' | 'dark';
@@ -204,10 +210,29 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     document.documentElement.setAttribute('data-theme', state.theme);
   }, [state.theme]);
 
-  // Hydrate active Amazon Cognito session on mount when live Cognito pool is configured
+  // Hydrate active Amplify Gen 3 Better Auth or Cognito session on mount
   useEffect(() => {
-    if (!isCognitoConfigured()) return undefined;
     let active = true;
+    if (isAmplifyGen3Configured()) {
+      void gen3GetSession()
+        .then((gen3User) => {
+          if (!active || !gen3User) return;
+          setState((prev) => ({
+            ...prev,
+            session: {
+              ...prev.session,
+              mode: 'AMPLIFY_AUTH',
+              userName: gen3User.name || prev.session.userName,
+              email: gen3User.email || prev.session.email,
+            },
+          }));
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }
+    if (!isCognitoConfigured()) return undefined;
     getActiveCognitoUser().then((cognitoUser) => {
       if (!active || !cognitoUser) return;
       setState((prev) => ({
@@ -345,7 +370,19 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       geofence: disconnectOutsideOffice(prev.geofence),
       shiftSession: recordCampusExit(prev.shiftSession),
     }));
-    // Real server-side DynamoDB DeleteItem when signed in with Cognito
+    if (isAmplifyGen3Configured()) {
+      void gen3WipePresenceWithReceipt()
+        .then((res) => {
+          if (res.ok && res.receipt) {
+            setLastServerWipeReceipt(
+              `Postgres 17 RLS Wipe · ${res.receipt.receipt_id} (${res.receipt.receipt_sha256.slice(0, 10)})`,
+            );
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+    // Legacy API Gateway DeleteItem fallback when Gen 3 is not configured
     void wipeCloudPresence().then((res) => {
       if (res.ok && res.requestId) {
         setLastServerWipeReceipt(`AWS DynamoDB DeleteItem · Req ${res.requestId.slice(0, 8)}`);
@@ -357,12 +394,25 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setLastServerWipeReceipt(null);
     setState((prev) => {
       const nextGeo = reconnectInsideOffice(prev.geofence);
-      void syncCloudPresence({
-        userName: prev.session.userName,
-        floor: prev.userFloor,
-        status: prev.selfStatus,
-        deskCoords: nextGeo.deskCoords,
-      });
+      if (isAmplifyGen3Configured()) {
+        const floorNum = Number(prev.userFloor.replace('F', '')) || 4;
+        void gen3UpsertPresence({
+          display_name: prev.session.userName,
+          role_title: prev.session.roleTitle,
+          floor: floorNum,
+          desk_x: nextGeo.deskCoords?.x ?? 6,
+          desk_y: nextGeo.deskCoords?.y ?? 5,
+          aura: prev.selfStatus === 'OFF_CAMPUS' ? 'OPEN' : prev.selfStatus,
+          in_campus: true,
+        }).catch(() => {});
+      } else {
+        void syncCloudPresence({
+          userName: prev.session.userName,
+          floor: prev.userFloor,
+          status: prev.selfStatus,
+          deskCoords: nextGeo.deskCoords,
+        });
+      }
       return {
         ...prev,
         lastDistanceMeters: 12,
@@ -674,7 +724,7 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setJiraTickets,
         integrations: state.integrations,
         setIntegrations,
-        isCloudLive: isCloudApiConfigured(),
+        isCloudLive: isAmplifyGen3Configured() || isCloudApiConfigured(),
         cloudSyncedAt,
         lastServerWipeReceipt,
         shiftSession: state.shiftSession,

@@ -91,6 +91,39 @@ export async function gen3SignInOrSignUpJudge(
   return { user };
 }
 
+export async function gen3SignInEmail(
+  email: string,
+  password: string,
+): Promise<{ user: Gen3User | null; error?: string }> {
+  const client = getGen3Backend();
+  if (!client) return { user: null, error: 'Amplify Gen 3 backend not configured in this build.' };
+  const signInRes = await client.auth.signIn.email({ email, password });
+  if (signInRes.error) {
+    return { user: null, error: signInRes.error.message || 'Incorrect email or password.' };
+  }
+  const user = await gen3GetSession();
+  return { user };
+}
+
+export async function gen3SignUpEmail(
+  email: string,
+  password: string,
+  name: string,
+): Promise<{ user: Gen3User | null; error?: string }> {
+  const client = getGen3Backend();
+  if (!client) return { user: null, error: 'Amplify Gen 3 backend not configured in this build.' };
+  const signUpRes = await client.auth.signUp.email({ email, password, name });
+  if (signUpRes.error) {
+    return { user: null, error: signUpRes.error.message || 'Sign-up failed.' };
+  }
+  const signInRes = await client.auth.signIn.email({ email, password });
+  if (signInRes.error) {
+    return { user: null, error: signInRes.error.message || 'Signed up, but sign-in failed.' };
+  }
+  const user = await gen3GetSession();
+  return { user };
+}
+
 export async function gen3SignOut(): Promise<void> {
   const client = getGen3Backend();
   if (!client) return;

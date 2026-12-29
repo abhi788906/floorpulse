@@ -30,10 +30,13 @@ async function run() {
       throw new Error(`Critical a11y violations on homepage: ${JSON.stringify(homeCritical, null, 2)}`);
     }
 
-    // 3) Navigate to 3-Floor Interactive Office Map
-    await page.getByRole('button', { name: /Map/i }).first().click();
+    // 3) Open Sign In modal, assume Arjun, and verify modal immediately closes and enters Map view
+    await page.getByRole('button', { name: /Open workspace profile and account settings/i }).click();
+    await page.waitForSelector('text=Sign In as Arjun', { timeout: 5_000 });
+    await page.getByRole('button', { name: /Sign In as Arjun/i }).click();
+    await page.waitForSelector('text=Sign In as Arjun', { state: 'detached', timeout: 5_000 });
     await page.waitForSelector('#live-office-map', { timeout: 10_000 });
-    console.log('3) 3-Floor Office Map rendered cleanly');
+    console.log('3) Assumed Arjun persona: auth modal closed immediately and opened 3-Floor Map');
 
     // 4) Trigger Leave Office (Auto-Wipe) and verify 0 off-campus coordinate bytes in localStorage
     await page.getByRole('button', { name: /Leave Office \(Auto-Wipe\)/i }).click();
