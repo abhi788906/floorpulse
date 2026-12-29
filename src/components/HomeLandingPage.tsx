@@ -62,7 +62,7 @@ export const HomeLandingPage: React.FC<HomeLandingPageProps> = ({
           style={{ color: 'var(--fp-cyan)' }}
         >
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-          <span>AWS Amplify &middot; Cognito &middot; DynamoDB Serverless</span>
+          <span>AWS Amplify Gen 3 &middot; Aurora PostgreSQL 17 RLS &middot; Better Auth</span>
         </p>
 
         <h1 className="font-display font-bold text-4xl sm:text-6xl tracking-tight leading-[1.06] max-w-3xl">
@@ -102,7 +102,7 @@ export const HomeLandingPage: React.FC<HomeLandingPageProps> = ({
             <span>
               {session.mode === 'AMPLIFY_AUTH'
                 ? `Signed In · ${session.userName.split(' ')[0]}`
-                : 'Sign In with Cognito'}
+                : 'Sign In / Judge Mode'}
             </span>
           </button>
         </div>
@@ -125,10 +125,10 @@ export const HomeLandingPage: React.FC<HomeLandingPageProps> = ({
 
         <div>
           <div className="font-display font-bold text-2xl tabular-nums text-amber-400">
-            HTTP 401
+            18+ RLS
           </div>
           <div className="text-xs mt-1" style={{ color: 'var(--fp-text-muted)' }}>
-            API Gateway rejects unauthenticated Safety Vault reads
+            PostgreSQL 17 kernel policies block cross-user &amp; anon reads
           </div>
         </div>
 
@@ -137,7 +137,7 @@ export const HomeLandingPage: React.FC<HomeLandingPageProps> = ({
             $0 / mo
           </div>
           <div className="text-xs mt-1" style={{ color: 'var(--fp-text-muted)' }}>
-            Serverless Amplify, Cognito, Lambda &amp; DynamoDB Free Tier
+            AWS Amplify Gen 3 Basic Free Plan (1 ACU Serverless Postgres)
           </div>
         </div>
       </section>

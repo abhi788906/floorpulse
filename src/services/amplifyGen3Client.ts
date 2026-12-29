@@ -212,6 +212,73 @@ export async function gen3LogSafetyAccess(
   return { ok: !error, error: error?.message };
 }
 
+export interface Gen3LivePresenceRow {
+  owner_id: string;
+  display_name: string;
+  role_title: string;
+  floor: number;
+  desk_x: number | null;
+  desk_y: number | null;
+  aura: string;
+  in_campus: boolean;
+}
+
+export async function gen3FetchActiveCampusPresence(): Promise<Gen3LivePresenceRow[]> {
+  const client = getGen3Backend();
+  if (!client) return [];
+  const { data, error } = await client
+    .from('employee_presence')
+    .select('owner_id, display_name, role_title, floor, desk_x, desk_y, aura, in_campus')
+    .eq('in_campus', true);
+  if (error || !Array.isArray(data)) return [];
+  return data as Gen3LivePresenceRow[];
+}
+
+export async function gen3SubmitSafetyReport(input: {
+  caseId: string;
+  category: 'HARASSMENT' | 'UNSAFE_COMMUTE' | 'HOSTILE_BEHAVIOR' | 'BURNOUT_OVERWORK';
+  isAnonymous: boolean;
+  summary: string;
+  locationOrZone?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const client = getGen3Backend();
+  if (!client) return { ok: false, error: 'Amplify Gen 3 backend not configured.' };
+  const user = await gen3GetSession();
+  if (!user) return { ok: false, error: 'Sign in required to save a safety report to PostgreSQL.' };
+  const { error } = await client.from('safety_reports').insert({
+    case_id: input.caseId,
+    owner_id: user.id,
+    category: input.category,
+    is_anonymous: input.isAnonymous,
+    summary: input.summary,
+    location_or_zone: input.locationOrZone ?? null,
+    status: 'RECEIVED',
+  });
+  return { ok: !error, error: error?.message };
+}
+
+export interface Gen3SafetyRow {
+  case_id: string;
+  category: string;
+  is_anonymous: boolean;
+  summary: string;
+  status: string;
+  created_at: string;
+}
+
+export async function gen3FetchMySafetyReports(): Promise<Gen3SafetyRow[]> {
+  const client = getGen3Backend();
+  if (!client) return [];
+  const user = await gen3GetSession();
+  if (!user) return [];
+  const { data, error } = await client
+    .from('safety_reports')
+    .select('case_id, category, is_anonymous, summary, status, created_at')
+    .order('created_at', { ascending: false });
+  if (error || !Array.isArray(data)) return [];
+  return data as Gen3SafetyRow[];
+}
+
 export async function gen3UpsertBlindKpiHash(
   goalSha256: string,
   topicHint: string,
