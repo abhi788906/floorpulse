@@ -9,6 +9,7 @@ import storeSrc from '../../src/state/FloorPulseStore.tsx?raw';
 import commuteDrawerSrc from '../../src/components/SafeCommuteDrawer.tsx?raw';
 import safetyModalSrc from '../../src/components/SafetyShieldModal.tsx?raw';
 import homeLandingSrc from '../../src/components/HomeLandingPage.tsx?raw';
+import liveArchSrc from '../../src/components/LiveAmplifyArchitecture.tsx?raw';
 import {
   BLIND_DIGEST_VERSION,
   getCurrentEpochSalt,
@@ -166,5 +167,14 @@ describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injecti
     expect(multiplayerSql).toContain("interval '3 minutes'");
     expect(multiplayerSql).toContain('function public.mark_presence_logged_out()');
     expect(authModalSrc).toContain('gen3MarkLoggedOut()');
+  });
+
+  it('keeps email/password Sign In & Sign Up enabled on Amplify Gen 3 and keeps Architecture console canonical', () => {
+    expect(authModalSrc).toContain('const authReady = gen3Ready || cognitoReady');
+    expect(authModalSrc).not.toContain('disabled={busy || !cognitoReady}');
+    expect(liveArchSrc).toContain('us-east-1');
+    expect(liveArchSrc).toContain('aurora-pg17');
+    expect(liveArchSrc).not.toContain('On-Demand DynamoDB');
+    expect(liveArchSrc).not.toContain('ap-south-1');
   });
 });

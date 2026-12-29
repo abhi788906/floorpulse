@@ -2,13 +2,18 @@
  * FloorPulse Real-Browser E2E & WCAG Accessibility Suite (#23, #69, #75)
  * Runs against `npm run preview` (http://127.0.0.1:4174) in Chromium via Playwright + @axe-core/playwright.
  */
-import { chromium } from 'playwright';
+import { chromium } from 'playwright-core';
 import AxeBuilder from '@axe-core/playwright';
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://127.0.0.1:4174';
+const CHROME_PATH = process.env.E2E_CHROME_PATH || undefined;
 
 async function run() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: CHROME_PATH,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
 

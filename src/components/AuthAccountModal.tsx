@@ -51,9 +51,10 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
 
   const cognitoReady = isCognitoConfigured();
   const gen3Ready = isAmplifyGen3Configured();
+  const authReady = gen3Ready || cognitoReady;
 
   const [tab, setTab] = useState<AuthModeTab>(
-    session.mode === 'AMPLIFY_AUTH' ? 'PROFILE' : gen3Ready || cognitoReady ? 'SIGN_IN' : 'PROFILE',
+    session.mode === 'AMPLIFY_AUTH' ? 'PROFILE' : authReady ? 'SIGN_IN' : 'PROFILE',
   );
   const [userName, setUserName] = useState(session.userName);
   const [email, setEmail] = useState(session.mode === 'AMPLIFY_AUTH' ? session.email : '');
@@ -402,12 +403,12 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           ))}
         </div>
 
-        {/* Amazon Cognito Sign In */}
+        {/* Email & Password Sign In (Amplify Gen 3 Better Auth) */}
         {tab === 'SIGN_IN' && (
           <form onSubmit={(e) => void handleCognitoSignIn(e)} className="space-y-3.5">
-            {!cognitoReady && (
+            {!authReady && (
               <div className="p-3 rounded-xl border border-amber-500/35 bg-amber-500/10 text-[11px] text-amber-300">
-                Cognito pool env vars are injected during production deploy (`npm run deploy:devsecops`). Use the <strong>Profile</strong> tab for local preview.
+                Amplify Gen 3 auth backend is injected on production deploy. Use <strong>1-Click Judge Mode</strong> or the <strong>Profile</strong> tab for local preview.
               </div>
             )}
             <div className="space-y-1">
@@ -459,11 +460,15 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
 
             <button
               type="submit"
-              disabled={busy || !cognitoReady}
+              disabled={busy || !authReady}
               className="fp-btn fp-pill-cta w-full py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Lock className="h-3.5 w-3.5" />
-              {busy ? 'Signing in...' : 'Sign In with Amazon Cognito'}
+              {busy
+                ? 'Signing in...'
+                : gen3Ready
+                  ? 'Sign In with Amplify Gen 3'
+                  : 'Sign In'}
             </button>
           </form>
         )}
@@ -536,11 +541,15 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
 
             <button
               type="submit"
-              disabled={busy || !cognitoReady}
+              disabled={busy || !authReady}
               className="fp-btn fp-pill-cta w-full py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <ShieldCheck className="h-4 w-4" />
-              {busy ? 'Creating Account...' : 'Create Cognito Account'}
+              {busy
+                ? 'Creating Account...'
+                : gen3Ready
+                  ? 'Create Amplify Gen 3 Account'
+                  : 'Create Account'}
             </button>
           </form>
         )}
