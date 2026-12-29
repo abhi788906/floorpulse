@@ -125,6 +125,12 @@ const STATUS_META: Record<
     bg: 'rgba(148, 163, 184, 0.14)',
     ring: '#94a3b8',
   },
+  LOGGED_OUT: {
+    label: 'Logged Out · Fades in 3m',
+    color: '#64748b',
+    bg: 'rgba(100, 116, 139, 0.16)',
+    ring: '#64748b',
+  },
   OFF_CAMPUS: {
     label: 'Off Campus',
     color: '#64748b',
@@ -377,9 +383,14 @@ export const OfficeMapCanvas: React.FC = () => {
           .slice(0, 2)
           .toUpperCase();
         const floorId = (`F${p.floor}` === 'F1' || `F${p.floor}` === 'F5' ? `F${p.floor}` : 'F4') as FloorId;
+        const isLoggedOut = p.aura === 'LOGGED_OUT';
+        const loggedOutMs = p.logged_out_at ? new Date(p.logged_out_at).getTime() : Date.now();
+        const remainingSecs = Math.max(0, Math.ceil((loggedOutMs + 3 * 60_000 - Date.now()) / 1000));
+        const remainingLabel =
+          remainingSecs <= 60 ? '<1m' : `${Math.ceil(remainingSecs / 60)}m`;
         return {
           id: `live-${p.owner_id}`,
-          name: `${p.display_name} (Live)`,
+          name: isLoggedOut ? `${p.display_name} · Logged Out` : `${p.display_name} (Live)`,
           initials: initials || 'LP',
           role: p.role_title || 'Teammate',
           team: 'Live AWS Amplify Gen 3',
@@ -387,13 +398,31 @@ export const OfficeMapCanvas: React.FC = () => {
           roomId: 'cloud-sec-pod',
           coords: { x: p.desk_x ?? 6, y: p.desk_y ?? 5 },
           status: (p.aura as PresenceStatus) || 'OPEN',
-          statusNote: 'Live on-campus presence from PostgreSQL 17 RLS',
-          skills: ['Live Peer', 'Amplify Gen 3'],
-          avatarGradient: ['#06b6d4', '#6366f1'] as [string, string],
+          statusNote: isLoggedOut
+            ? `Signed out · disappearing from map in ${remainingLabel}. Leave a Desk Sticky Note below.`
+            : 'Live multiplayer presence synced via PostgreSQL 17 RLS',
+          skills: isLoggedOut ? ['Logged Out', 'Leave Sticky Note'] : ['Live Peer', 'Amplify Gen 3'],
+          avatarGradient: (isLoggedOut ? ['#475569', '#334155'] : ['#06b6d4', '#6366f1']) as [
+            string,
+            string,
+          ],
         };
       });
     return [...syncedPeers, ...base];
   }, [strategyMeetingActive, liveCampusPeers]);
+
+  const liveOnlineCount = useMemo(
+    () =>
+      liveCampusPeers.filter(
+        (p) => p.in_campus && p.aura !== 'INVISIBLE' && p.aura !== 'LOGGED_OUT',
+      ).length + (session.mode === 'AMPLIFY_AUTH' && geofence.monitoringActive && selfStatus !== 'INVISIBLE' ? 1 : 0),
+    [liveCampusPeers, session.mode, geofence.monitoringActive, selfStatus],
+  );
+
+  const liveLoggedOutCount = useMemo(
+    () => liveCampusPeers.filter((p) => p.in_campus && p.aura === 'LOGGED_OUT').length,
+    [liveCampusPeers],
+  );
 
   const helperSearch = useMemo(
     () => findAvailableHelpers(liveColleagues, query),
@@ -941,6 +970,21 @@ export const OfficeMapCanvas: React.FC = () => {
                 ? `Flag Active (${formatHelpFlagRemaining(activeHelpFlag)})`
                 : 'Raise Help Flag'}
             </button>
+
+            {/* Live Multiplayer Presence Counter */}
+            <span
+              className="px-3 py-1.5 rounded-full text-xs font-mono border inline-flex items-center gap-1.5 tabular-nums"
+              style={{
+                background: 'rgba(34, 211, 238, 0.10)',
+                borderColor: 'rgba(34, 211, 238, 0.35)',
+                color: '#22d3ee',
+              }}
+              title="Real-time signed-in colleagues synced via PostgreSQL 17 RLS (3s polling; logged-out peers fade out after 3 minutes)"
+            >
+              <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
+              Live Online: {liveOnlineCount}
+              {liveLoggedOutCount > 0 ? ` · ${liveLoggedOutCount} fading` : ''}
+            </span>
 
             {/* Collective Team Help Plant (Zero Individual Scores) */}
             <span
@@ -1924,12 +1968,24 @@ export const OfficeMapCanvas: React.FC = () => {
                     <OfficeAvatar
                       cx={cx}
                       cy={cy}
-                      label={col.name.split(' ')[0]}
+                      label={
+                        col.status === 'LOGGED_OUT'
+                          ? `${col.name.split(' ')[0]} · Out`
+                          : col.name.split(' ')[0]
+                      }
                       shirtColor={col.avatarGradient[0]}
                       hairColor={HAIR_COLORS[idx % HAIR_COLORS.length]}
                       statusColor={meta.color}
                       isSelected={isSelected}
-                      opacity={isVisible ? 1 : 0.3}
+                      opacity={
+                        col.status === 'LOGGED_OUT'
+                          ? isVisible
+                            ? 0.52
+                            : 0.2
+                          : isVisible
+                            ? 1
+                            : 0.3
+                      }
                       onClick={() => handleSelectColleague(col)}
                     />
                   </g>
@@ -2358,7 +2414,19 @@ export const OfficeMapCanvas: React.FC = () => {
               </div>
 
               <div className="pt-1 flex gap-2">
-                {selectedColleague.status === 'QUIET_RECHARGE' ? (
+                {selectedColleague.status === 'LOGGED_OUT' ? (
+                  <div
+                    className="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5"
+                    style={{
+                      borderColor: 'rgba(100, 116, 139, 0.45)',
+                      background: 'rgba(100, 116, 139, 0.12)',
+                      color: '#94a3b8',
+                    }}
+                  >
+                    <WifiOff className="h-4 w-4 shrink-0" />
+                    Logged Out · Fades in 3m (Leave Note)
+                  </div>
+                ) : selectedColleague.status === 'QUIET_RECHARGE' ? (
                   <div
                     className="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5"
                     style={{

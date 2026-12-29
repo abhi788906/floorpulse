@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import baseSql from '../../migrations/20261228103500_floorpulse_privacy_rls.sql?raw';
 import hardeningSql from '../../migrations/20261229120000_hardening_audit_and_ttl.sql?raw';
 import p0Sql from '../../migrations/20261230033000_fix_pod_rls_and_safety_privacy.sql?raw';
+import multiplayerSql from '../../migrations/20261230041500_multiplayer_live_logout_grace.sql?raw';
 import indexHtml from '../../index.html?raw';
 import authModalSrc from '../../src/components/AuthAccountModal.tsx?raw';
 import storeSrc from '../../src/state/FloorPulseStore.tsx?raw';
@@ -157,5 +158,13 @@ describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injecti
     expect(homeLandingSrc).toContain('Amplify Gen 3');
     expect(homeLandingSrc).not.toContain('DynamoDB');
     expect(homeLandingSrc).not.toContain('Sign In with Cognito');
+  });
+
+  it('enforces multiplayer live logout grace window (3m) and mark_presence_logged_out() RPC in SQL & UI', () => {
+    expect(multiplayerSql).toContain('logged_out_at');
+    expect(multiplayerSql).toContain("'LOGGED_OUT'");
+    expect(multiplayerSql).toContain("interval '3 minutes'");
+    expect(multiplayerSql).toContain('function public.mark_presence_logged_out()');
+    expect(authModalSrc).toContain('gen3MarkLoggedOut()');
   });
 });

@@ -8,6 +8,7 @@ export type PresenceStatus =
   | 'TREATS'
   | 'CARPOOL'
   | 'INVISIBLE'
+  | 'LOGGED_OUT'
   | 'OFF_CAMPUS';
 
 export interface GeofenceState {

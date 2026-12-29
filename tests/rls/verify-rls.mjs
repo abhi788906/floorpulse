@@ -133,6 +133,35 @@ async function main() {
       code: unauthQueue.error?.code,
     });
 
+    // 8. Multiplayer Logout Grace Proof: User A signs in on-campus -> calls mark_presence_logged_out() ->
+    // User B sees User A as aura='LOGGED_OUT' during the 3-minute grace window, then wipe_my_presence() hides immediately.
+    await userA.client.from('employee_presence').upsert({
+      owner_id: userA.userId,
+      display_name: 'Arjun',
+      floor: 4,
+      desk_x: 6,
+      desk_y: 5,
+      aura: 'OPEN',
+      in_campus: true,
+    });
+    const logoutRpc = await userA.client.rpc('mark_presence_logged_out');
+    const peerSeeLoggedOut = await userB.client
+      .from('employee_presence')
+      .select('owner_id,aura,logged_out_at')
+      .eq('owner_id', userA.userId);
+    const loggedOutGraceOk =
+      !logoutRpc.error &&
+      peerSeeLoggedOut.data?.length === 1 &&
+      peerSeeLoggedOut.data[0].aura === 'LOGGED_OUT' &&
+      Boolean(peerSeeLoggedOut.data[0].logged_out_at);
+    await userA.client.rpc('wipe_my_presence');
+    const peerAfterWipe = await userB.client
+      .from('employee_presence')
+      .select('owner_id')
+      .eq('owner_id', userA.userId);
+    const wipeOverridesGraceOk = (peerAfterWipe.data?.length ?? 0) === 0;
+    console.log('10) Multiplayer LOGGED_OUT 3m grace visible & off-campus wipe hides immediately:', loggedOutGraceOk && wipeOverridesGraceOk);
+
     const allPassed =
       anonOk &&
       directIsolated &&
@@ -142,8 +171,10 @@ async function main() {
       wipeReceiptOk &&
       auditLogProtected &&
       selfJoinBlocked &&
-      ethicsQueueProtected;
-    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 9 KERNEL PROOFS PASSED' : 'FAILED');
+      ethicsQueueProtected &&
+      loggedOutGraceOk &&
+      wipeOverridesGraceOk;
+    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 10 KERNEL PROOFS PASSED' : 'FAILED');
     process.exitCode = allPassed ? 0 : 1;
   } finally {
     // Clean up test rows by owner key

@@ -33,6 +33,7 @@ export function findAvailableHelpers(
     (c) =>
       (c.status as string) !== 'INVISIBLE' &&
       c.status !== 'OFF_CAMPUS' &&
+      c.status !== 'LOGGED_OUT' &&
       (c.skills.some((s) => s.toLowerCase().includes(q)) ||
         c.role.toLowerCase().includes(q) ||
         c.team.toLowerCase().includes(q) ||
