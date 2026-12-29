@@ -26,12 +26,12 @@ export function getLocalDateKey(date: Date = new Date()): string {
 export function createInitialShiftSession(now: Date = new Date()): AttendanceShiftSession {
   return {
     shiftDate: getLocalDateKey(now),
-    status: 'IN_OFFICE_ACTIVE',
-    autoCheckInEnabled: true,
-    punchedInAtIso: now.toISOString(),
+    status: 'NOT_CHECKED_IN',
+    autoCheckInEnabled: false,
+    punchedInAtIso: null,
     lastCampusExitIso: null,
     punchedOutAtIso: null,
-    note: 'Auto-checked in on campus geofence entry (timestamps only, zero off-campus GPS).',
+    note: 'Opt-in only: enable auto check-in if you want campus entry/exit timestamps recorded.',
   };
 }
 

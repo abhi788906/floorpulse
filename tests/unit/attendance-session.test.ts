@@ -13,8 +13,12 @@ describe('FloorPulse Opt-In Auto Check-In & Midnight Smart Punch-Out', () => {
     const lunchOut = new Date('2026-12-27T13:00:00.000Z');
     const lunchBack = new Date('2026-12-27T13:45:00.000Z');
 
-    const started = createInitialShiftSession(morning);
-    const leftForLunch = recordCampusExit(started, lunchOut);
+    const initial = createInitialShiftSession(morning);
+    expect(initial.autoCheckInEnabled).toBe(false);
+    expect(initial.status).toBe('NOT_CHECKED_IN');
+
+    const optedIn = recordCampusEntry({ ...initial, autoCheckInEnabled: true }, morning);
+    const leftForLunch = recordCampusExit(optedIn, lunchOut);
     expect(leftForLunch.status).toBe('LEFT_CAMPUS_AWAITING_LOGOUT');
     expect(leftForLunch.lastCampusExitIso).toBe(lunchOut.toISOString());
     expect(leftForLunch.punchedOutAtIso).toBeNull();
@@ -29,7 +33,11 @@ describe('FloorPulse Opt-In Auto Check-In & Midnight Smart Punch-Out', () => {
     const leftOffice = new Date('2026-12-27T18:10:00.000Z');
     const wfhDone = new Date('2026-12-27T19:30:00.000Z');
 
-    const left = recordCampusExit(createInitialShiftSession(morning), leftOffice);
+    const optedIn = recordCampusEntry(
+      { ...createInitialShiftSession(morning), autoCheckInEnabled: true },
+      morning,
+    );
+    const left = recordCampusExit(optedIn, leftOffice);
     const done = manualPunchOut(left, wfhDone);
 
     expect(done.status).toBe('PUNCHED_OUT_MANUAL');
@@ -42,7 +50,11 @@ describe('FloorPulse Opt-In Auto Check-In & Midnight Smart Punch-Out', () => {
     const stillEveningTime = new Date(2026, 11, 27, 22, 0, 0);
     const afterMidnight = new Date(2026, 11, 28, 0, 5, 0);
 
-    const left = recordCampusExit(createInitialShiftSession(morning), leftOffice);
+    const optedIn = recordCampusEntry(
+      { ...createInitialShiftSession(morning), autoCheckInEnabled: true },
+      morning,
+    );
+    const left = recordCampusExit(optedIn, leftOffice);
     // Before midnight: does NOT auto-logout
     const stillEvening = reconcileMidnightPunchOut(left, stillEveningTime);
     expect(stillEvening.punchedOutAtIso).toBeNull();

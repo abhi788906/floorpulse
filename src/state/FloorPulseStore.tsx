@@ -50,6 +50,7 @@ import {
 } from '../engine/attendanceSession';
 import {
   findBlindTopicMatches,
+  hashGoalTopic,
   type BlindTopicMatch,
   type CoLearnTopic,
 } from '../engine/kpiMatcher';
@@ -62,10 +63,16 @@ import {
   wipeCloudPresence,
 } from '../services/cloudApi';
 import {
+  gen3FetchActiveCampusPresence,
+  gen3FetchMySafetyReports,
+  gen3FindMutualColearners,
   gen3GetSession,
+  gen3UpsertBlindKpiHash,
   gen3UpsertPresence,
   gen3WipePresenceWithReceipt,
   isAmplifyGen3Configured,
+  type Gen3LivePresenceRow,
+  type Gen3PeerMatch,
 } from '../services/amplifyGen3Client';
 
 interface FloorPulseContextValue {
@@ -115,6 +122,8 @@ interface FloorPulseContextValue {
   integrations: AppIntegration[];
   setIntegrations: React.Dispatch<React.SetStateAction<AppIntegration[]>>;
   isCloudLive: boolean;
+  liveCampusPeers: Gen3LivePresenceRow[];
+  liveMutualMatches: Gen3PeerMatch[];
   cloudSyncedAt: string | null;
   lastServerWipeReceipt: string | null;
   shiftSession: AttendanceShiftSession;
@@ -201,6 +210,8 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     sharedTopic: string;
   } | null>(null);
   const [cloudSyncedAt, setCloudSyncedAt] = useState<string | null>(null);
+  const [liveCampusPeers, setLiveCampusPeers] = useState<Gen3LivePresenceRow[]>([]);
+  const [liveMutualMatches, setLiveMutualMatches] = useState<Gen3PeerMatch[]>([]);
   const [lastServerWipeReceipt, setLastServerWipeReceipt] = useState<string | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const suppressBroadcastRef = useRef(false);
@@ -210,26 +221,71 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     document.documentElement.setAttribute('data-theme', state.theme);
   }, [state.theme]);
 
-  // Hydrate active Amplify Gen 3 Better Auth or Cognito session on mount
+  // Hydrate active Amplify Gen 3 Better Auth session, live campus peers & saved safety reports
   useEffect(() => {
     let active = true;
     if (isAmplifyGen3Configured()) {
-      void gen3GetSession()
-        .then((gen3User) => {
-          if (!active || !gen3User) return;
-          setState((prev) => ({
-            ...prev,
-            session: {
-              ...prev.session,
-              mode: 'AMPLIFY_AUTH',
-              userName: gen3User.name || prev.session.userName,
-              email: gen3User.email || prev.session.email,
-            },
-          }));
-        })
-        .catch(() => {});
+      const refreshLiveGen3 = async () => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        const gen3User = await gen3GetSession().catch(() => null);
+        if (!active || !gen3User) return;
+        setState((prev) => ({
+          ...prev,
+          session: {
+            ...prev.session,
+            mode: 'AMPLIFY_AUTH',
+            userName: gen3User.name || prev.session.userName,
+            email: gen3User.email || prev.session.email,
+          },
+        }));
+        const [peers, matches, savedReports] = await Promise.all([
+          gen3FetchActiveCampusPresence().catch(() => []),
+          gen3FindMutualColearners().catch(() => []),
+          gen3FetchMySafetyReports().catch(() => []),
+        ]);
+        if (!active) return;
+        setLiveCampusPeers(peers.filter((p) => p.owner_id !== gen3User.id));
+        setLiveMutualMatches(matches);
+        setCloudSyncedAt(new Date().toISOString());
+        if (savedReports.length > 0) {
+          setState((prev) => {
+            const existingIds = new Set(prev.safetyReports.map((r) => r.caseId));
+            const hydrated: SafetyReportReceipt[] = savedReports
+              .filter((r) => !existingIds.has(r.case_id))
+              .map((r) => ({
+                caseId: r.case_id,
+                category:
+                  r.category === 'UNSAFE_COMMUTE'
+                    ? 'UNSAFE_COMMUTE'
+                    : r.category === 'BURNOUT_OVERWORK'
+                      ? 'BURNOUT_OR_COERCION'
+                      : r.category === 'HOSTILE_BEHAVIOR'
+                        ? 'FACILITY_SAFETY'
+                        : 'HARASSMENT_OR_DISRESPECT',
+                reporterLabel: r.is_anonymous ? 'Anonymous (ID stripped)' : gen3User.name || 'Employee',
+                anonymous: r.is_anonymous,
+                ownerScopedOnly: true,
+                summary: r.summary,
+                submittedAtIso: r.created_at,
+                resolutionStatus:
+                  r.status === 'RESOLVED'
+                    ? 'RESOLVED'
+                    : r.status === 'UNDER_REVIEW'
+                      ? 'INVESTIGATING'
+                      : 'RECEIVED',
+              }));
+            if (hydrated.length === 0) return prev;
+            return { ...prev, safetyReports: [...hydrated, ...prev.safetyReports] };
+          });
+        }
+      };
+      void refreshLiveGen3();
+      const pollId = window.setInterval(() => {
+        void refreshLiveGen3();
+      }, 15000);
       return () => {
         active = false;
+        window.clearInterval(pollId);
       };
     }
     if (!isCognitoConfigured()) return undefined;
@@ -330,11 +386,25 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setState((prev) => ({ ...prev, userFloor: floor }));
 
   const updateSelfPresence = (status: PresenceStatus, note: string) =>
-    setState((prev) => ({
-      ...prev,
-      selfStatus: status,
-      selfStatusNote: note.trim() || prev.selfStatusNote,
-    }));
+    setState((prev) => {
+      if (isAmplifyGen3Configured() && prev.session.mode === 'AMPLIFY_AUTH') {
+        const floorNum = Number(prev.userFloor.replace('F', '')) || 4;
+        void gen3UpsertPresence({
+          display_name: prev.session.userName,
+          role_title: prev.session.roleTitle,
+          floor: floorNum,
+          desk_x: prev.geofence.deskCoords?.x ?? null,
+          desk_y: prev.geofence.deskCoords?.y ?? null,
+          aura: status === 'OFF_CAMPUS' ? 'INVISIBLE' : status,
+          in_campus: prev.geofence.inOfficeGeofence && status !== 'OFF_CAMPUS',
+        }).catch(() => {});
+      }
+      return {
+        ...prev,
+        selfStatus: status,
+        selfStatusNote: note.trim() || prev.selfStatusNote,
+      };
+    });
 
   const signInProfile = (profile: {
     userName: string;
@@ -479,7 +549,9 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     state.optedInCoLearnTopicIds,
   );
 
-  const toggleCoLearnOptIn = (topicId: string) =>
+  const toggleCoLearnOptIn = (topicId: string) => {
+    const topic = state.myCoLearnTopics.find((t) => t.id === topicId);
+    const nextOptedIn = !state.optedInCoLearnTopicIds.includes(topicId);
     setState((prev) => {
       const exists = prev.optedInCoLearnTopicIds.includes(topicId);
       return {
@@ -489,6 +561,15 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           : [...prev.optedInCoLearnTopicIds, topicId],
       };
     });
+    // Real Web Crypto PBKDF2-HMAC-SHA256 digest -> PostgreSQL 17 blind_kpi_hashes + mutual RPC
+    if (topic && isAmplifyGen3Configured()) {
+      void hashGoalTopic(topic.canonicalKey || topic.label)
+        .then((digest) => gen3UpsertBlindKpiHash(digest, topic.label, nextOptedIn))
+        .then(() => gen3FindMutualColearners())
+        .then((matches) => setLiveMutualMatches(matches))
+        .catch(() => {});
+    }
+  };
 
   const toggleMyCoLearnTopic = (topic: CoLearnTopic) =>
     setState((prev) => {
@@ -725,6 +806,8 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         integrations: state.integrations,
         setIntegrations,
         isCloudLive: isAmplifyGen3Configured() || isCloudApiConfigured(),
+        liveCampusPeers,
+        liveMutualMatches,
         cloudSyncedAt,
         lastServerWipeReceipt,
         shiftSession: state.shiftSession,

@@ -114,6 +114,25 @@ async function main() {
       Boolean(regularUserAuditRead.error) || (regularUserAuditRead.data?.length ?? 0) === 0;
     console.log('7) Non-EthicsDesk user blocked from safety_audit_log:', auditLogProtected);
 
+    // 6. P0 Exploit Regression: User C (Rohan) attempts to self-join User A's existing pod with 1970 cutoff
+    const selfJoinAttack = await userC.client.from('pod_members').insert({
+      pod_id: podId,
+      user_id: userC.userId,
+      invited_by: userC.userId,
+      history_cutoff_at: '1970-01-01T00:00:00Z',
+    });
+    const selfJoinBlocked = Boolean(selfJoinAttack.error);
+    console.log('8) Pod 1970-cutoff self-join exploit BLOCKED by Postgres RLS:', selfJoinBlocked, {
+      code: selfJoinAttack.error?.code,
+    });
+
+    // 7. P0 Privacy Proof: Non-EthicsDesk user calling get_ethics_safety_queue() is rejected (42501)
+    const unauthQueue = await userA.client.rpc('get_ethics_safety_queue');
+    const ethicsQueueProtected = Boolean(unauthQueue.error);
+    console.log('9) Non-EthicsDesk user blocked from get_ethics_safety_queue():', ethicsQueueProtected, {
+      code: unauthQueue.error?.code,
+    });
+
     const allPassed =
       anonOk &&
       directIsolated &&
@@ -121,8 +140,10 @@ async function main() {
       offCampusHidden &&
       historyCutoffOk &&
       wipeReceiptOk &&
-      auditLogProtected;
-    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 7 KERNEL PROOFS PASSED' : 'FAILED');
+      auditLogProtected &&
+      selfJoinBlocked &&
+      ethicsQueueProtected;
+    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 9 KERNEL PROOFS PASSED' : 'FAILED');
     process.exitCode = allPassed ? 0 : 1;
   } finally {
     // Clean up test rows by owner key

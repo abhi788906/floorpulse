@@ -87,6 +87,12 @@ const STATUS_META: Record<
     bg: 'rgba(16, 185, 129, 0.16)',
     ring: '#10b981',
   },
+  INVISIBLE: {
+    label: 'Invisible (Hidden from Map)',
+    color: '#94a3b8',
+    bg: 'rgba(148, 163, 184, 0.14)',
+    ring: '#94a3b8',
+  },
   OFF_CAMPUS: {
     label: 'Off Campus',
     color: '#64748b',
@@ -101,6 +107,7 @@ const FILTER_OPTIONS: Array<{ id: 'ALL' | PresenceStatus; label: string }> = [
   { id: 'COFFEE', label: 'Coffee' },
   { id: 'TREATS', label: 'Sweets' },
   { id: 'CARPOOL', label: 'Carpool' },
+  { id: 'INVISIBLE', label: 'Invisible (Hide Me)' },
 ];
 
 const HAIR_COLORS = ['#0f172a', '#292524', '#1e293b', '#451a03', '#1c1917', '#334155'];
@@ -213,6 +220,7 @@ const SELF_STATUS_CHOICES: Array<{ id: PresenceStatus; label: string }> = [
   { id: 'COFFEE', label: 'Coffee' },
   { id: 'TREATS', label: 'Treats' },
   { id: 'CARPOOL', label: 'Carpool' },
+  { id: 'INVISIBLE', label: 'Invisible (Hide Me)' },
 ];
 
 export const OfficeMapCanvas: React.FC = () => {
@@ -236,6 +244,8 @@ export const OfficeMapCanvas: React.FC = () => {
     blindKpiMatches,
     toggleCoLearnOptIn,
     openQuickChat,
+    liveCampusPeers,
+    liveMutualMatches,
   } = useFloorPulse();
   const grid = useMemo(() => buildOfficeGrid(), []);
 
@@ -248,8 +258,11 @@ export const OfficeMapCanvas: React.FC = () => {
         }
       }
     }
+    for (const liveMatch of liveMutualMatches) {
+      map.set(`live-${liveMatch.peer_id}`, liveMatch.topic_hint);
+    }
     return map;
-  }, [blindKpiMatches]);
+  }, [blindKpiMatches, liveMutualMatches]);
 
   const primaryMatch = blindKpiMatches[0] ?? null;
 
@@ -264,22 +277,46 @@ export const OfficeMapCanvas: React.FC = () => {
   const [ridingLiftLabel, setRidingLiftLabel] = useState<string | null>(null);
   const [strategyMeetingActive, setStrategyMeetingActive] = useState(false);
 
-  const liveColleagues = useMemo(
-    () =>
-      INITIAL_COLLEAGUES.map((c) =>
-        strategyMeetingActive && c.id === 'col-meera'
-          ? {
-              ...c,
-              floorId: 'F5' as FloorId,
-              roomId: 'strategy-room',
-              coords: { x: 9, y: 11 },
-              status: 'DEEP_FOCUS' as PresenceStatus,
-              statusNote: 'In Strategy Room 1:1 discussion (F5) — do not disturb',
-            }
-          : c,
-      ),
-    [strategyMeetingActive],
-  );
+  const liveColleagues = useMemo(() => {
+    const base = INITIAL_COLLEAGUES.map((c) =>
+      strategyMeetingActive && c.id === 'col-meera'
+        ? {
+            ...c,
+            floorId: 'F5' as FloorId,
+            roomId: 'strategy-room',
+            coords: { x: 9, y: 11 },
+            status: 'DEEP_FOCUS' as PresenceStatus,
+            statusNote: 'In Strategy Room 1:1 discussion (F5) — do not disturb',
+          }
+        : c,
+    );
+    const syncedPeers: ColleaguePin[] = liveCampusPeers
+      .filter((p) => p.in_campus && p.aura !== 'INVISIBLE' && p.desk_x !== null && p.desk_y !== null)
+      .map((p) => {
+        const initials = p.display_name
+          .split(' ')
+          .map((w) => w[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase();
+        const floorId = (`F${p.floor}` === 'F1' || `F${p.floor}` === 'F5' ? `F${p.floor}` : 'F4') as FloorId;
+        return {
+          id: `live-${p.owner_id}`,
+          name: `${p.display_name} (Live)`,
+          initials: initials || 'LP',
+          role: p.role_title || 'Teammate',
+          team: 'Live AWS Amplify Gen 3',
+          floorId,
+          roomId: 'cloud-sec-pod',
+          coords: { x: p.desk_x ?? 6, y: p.desk_y ?? 5 },
+          status: (p.aura as PresenceStatus) || 'OPEN',
+          statusNote: 'Live on-campus presence from PostgreSQL 17 RLS',
+          skills: ['Live Peer', 'Amplify Gen 3'],
+          avatarGradient: ['#06b6d4', '#6366f1'] as [string, string],
+        };
+      });
+    return [...syncedPeers, ...base];
+  }, [strategyMeetingActive, liveCampusPeers]);
 
   const walkTimerRef = useRef<number | null>(null);
   const deskRef = useRef<GridPoint | null>(geofence.deskCoords);

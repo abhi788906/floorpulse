@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import baseSql from '../../migrations/20261228103500_floorpulse_privacy_rls.sql?raw';
 import hardeningSql from '../../migrations/20261229120000_hardening_audit_and_ttl.sql?raw';
+import p0Sql from '../../migrations/20261230033000_fix_pod_rls_and_safety_privacy.sql?raw';
 import indexHtml from '../../index.html?raw';
 import authModalSrc from '../../src/components/AuthAccountModal.tsx?raw';
 import storeSrc from '../../src/state/FloorPulseStore.tsx?raw';
+import commuteDrawerSrc from '../../src/components/SafeCommuteDrawer.tsx?raw';
+import safetyModalSrc from '../../src/components/SafetyShieldModal.tsx?raw';
+import homeLandingSrc from '../../src/components/HomeLandingPage.tsx?raw';
 import {
   BLIND_DIGEST_VERSION,
   getCurrentEpochSalt,
@@ -131,5 +135,27 @@ describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injecti
     expect(storeSrc).toContain('gen3WipePresenceWithReceipt()');
     expect(storeSrc).toContain('gen3UpsertPresence(');
     expect(storeSrc).toContain('isCloudLive: isAmplifyGen3Configured() || isCloudApiConfigured()');
+  });
+
+  it('closes pod self-join exploit, strips owner_id in EthicsDesk queue, and enforces honest SOS & Safety UI', () => {
+    // P0 PostgreSQL 17 RLS fixes
+    expect(p0Sql).toContain('private.pod_exists');
+    expect(p0Sql).toContain('pod_members_insert_new_pod_or_invited');
+    expect(p0Sql).toContain('safety_select_owner_only');
+    expect(p0Sql).toContain('function public.get_ethics_safety_queue()');
+
+    // Honest SOS: real tel:112 link, zero fake "Alerted 24x7 Security Desk" or fake +91-80-4000-9911
+    expect(commuteDrawerSrc).toContain('href="tel:112"');
+    expect(commuteDrawerSrc).not.toContain('Alerted 24x7 Security Desk');
+    expect(commuteDrawerSrc).not.toContain('4000-9911');
+    expect(safetyModalSrc).toContain('href="tel:112"');
+    expect(safetyModalSrc).toContain('gen3SubmitSafetyReport');
+    expect(safetyModalSrc).toContain('Demo Only — Not Sent');
+    expect(safetyModalSrc).not.toContain('4000-9922');
+
+    // Homepage advertises Amplify Gen 3 Postgres 17 RLS (zero legacy Cognito/DynamoDB copy)
+    expect(homeLandingSrc).toContain('Amplify Gen 3');
+    expect(homeLandingSrc).not.toContain('DynamoDB');
+    expect(homeLandingSrc).not.toContain('Sign In with Cognito');
   });
 });

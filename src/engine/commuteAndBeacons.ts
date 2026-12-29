@@ -254,7 +254,7 @@ export const INITIAL_COMPANY_CAB: ActiveCommuteTrip = {
   etaMinutes: 24,
   liveShareUrl: 'https://track.floorpulse.example/cab/KA01MJ4821',
   status: 'BOARDING',
-  verifiedMarshalPhone: '+91-80-4000-9911 (24x7 Security Desk)',
+  verifiedMarshalPhone: '112 (Emergency Services — Direct Dial)',
   checkedInAtIso: null,
   boardingOtp: '4821',
   otpVerified: false,
