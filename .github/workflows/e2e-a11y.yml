@@ -1,0 +1,52 @@
+name: FloorPulse Playwright E2E & Accessibility (axe-core)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-and-a11y:
+    name: Real Browser E2E & WCAG Accessibility Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install project dependencies & build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Playwright & axe-core in isolated runner dir
+        run: |
+          mkdir -p /tmp/fp-e2e
+          cd /tmp/fp-e2e
+          npm init -y
+          npm install playwright @axe-core/playwright
+          npx playwright install --with-deps chromium
+
+      - name: Start preview server and run E2E + axe-core suite
+        run: |
+          npm run preview &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4174 >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          cp tests/e2e/run-e2e.mjs /tmp/fp-e2e/run-e2e.mjs
+          node /tmp/fp-e2e/run-e2e.mjs

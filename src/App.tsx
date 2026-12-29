@@ -94,6 +94,13 @@ const Shell: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [archModalOpen, setArchModalOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [showMapTips, setShowMapTips] = useState(() => {
+    try {
+      return sessionStorage.getItem('fp_dismissed_map_tips') !== '1';
+    } catch {
+      return true;
+    }
+  });
 
   const unreadCount = channels.reduce((sum, ch) => sum + ch.unread, 0);
 
@@ -328,6 +335,39 @@ const Shell: React.FC = () => {
             </section>
 
             {/* Primary Focus: Multi-Floor Interactive Office Map */}
+            {showMapTips && (
+              <div
+                className="px-4 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs"
+                style={{
+                  background: 'var(--fp-accent-soft)',
+                  borderColor: 'rgba(56, 189, 248, 0.35)',
+                  color: 'var(--fp-text)',
+                }}
+              >
+                <span>
+                  <strong style={{ color: 'var(--fp-cyan)' }}>Quick Tips:</strong> Click any tile or
+                  press <kbd className="font-mono px-1 rounded border">WASD</kbd> to walk &middot;
+                  Toggle <strong>Quiet Break</strong> to mute nudges &middot; Press{' '}
+                  <kbd className="font-mono px-1 rounded border">⌘K</kbd> or{' '}
+                  <kbd className="font-mono px-1 rounded border">?</kbd> anytime.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMapTips(false);
+                    try {
+                      sessionStorage.setItem('fp_dismissed_map_tips', '1');
+                    } catch {
+                      // ignore storage quota errors
+                    }
+                  }}
+                  className="fp-btn text-[11px] font-mono underline shrink-0"
+                  style={{ color: 'var(--fp-cyan)' }}
+                >
+                  Got it
+                </button>
+              </div>
+            )}
             <SmartShiftBanner />
             <div id="live-office-map">
               <OfficeMapCanvas />

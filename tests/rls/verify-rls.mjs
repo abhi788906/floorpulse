@@ -96,8 +96,33 @@ async function main() {
     const historyCutoffOk = (bMessagesBefore.data?.length ?? 0) === 0;
     console.log('5) Inviter history cutoff enforced by Postgres RLS (0 old msgs):', historyCutoffOk);
 
-    const allPassed = anonOk && directIsolated && doubleOptInOk && offCampusHidden && historyCutoffOk;
-    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 5 KERNEL PROOFS PASSED' : 'FAILED');
+    // 5. Wave 1 Hardening: Cryptographic wipe_my_presence() RPC + safety_audit_log EthicsDesk isolation
+    const wipeRes = await userA.client.rpc('wipe_my_presence');
+    const wipeRow = Array.isArray(wipeRes.data) ? wipeRes.data[0] : wipeRes.data;
+    const wipeReceiptOk = Boolean(
+      !wipeRes.error &&
+      wipeRow?.receipt_id?.startsWith('WIPE-') &&
+      typeof wipeRow?.receipt_sha256 === 'string' &&
+      wipeRow.receipt_sha256.length === 64,
+    );
+    console.log('6) Cryptographic wipe_my_presence() receipt RPC:', wipeReceiptOk, {
+      receiptId: wipeRow?.receipt_id,
+    });
+
+    const regularUserAuditRead = await userA.client.from('safety_audit_log').select('case_id');
+    const auditLogProtected =
+      Boolean(regularUserAuditRead.error) || (regularUserAuditRead.data?.length ?? 0) === 0;
+    console.log('7) Non-EthicsDesk user blocked from safety_audit_log:', auditLogProtected);
+
+    const allPassed =
+      anonOk &&
+      directIsolated &&
+      doubleOptInOk &&
+      offCampusHidden &&
+      historyCutoffOk &&
+      wipeReceiptOk &&
+      auditLogProtected;
+    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 7 KERNEL PROOFS PASSED' : 'FAILED');
     process.exitCode = allPassed ? 0 : 1;
   } finally {
     // Clean up test rows by owner key
