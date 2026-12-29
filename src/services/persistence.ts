@@ -84,7 +84,7 @@ export function createDefaultPersistedState(): PersistedFloorPulseState {
     activePersona: 'EMPLOYEE',
     session: {
       mode: 'SANDBOX',
-      userName: 'Abhishek Gupta',
+      userName: 'Guest Explorer',
       email: 'abhishek@floorpulse.demo',
       roleTitle: 'Senior DevSecOps Engineer',
       officeName: DEFAULT_CAMPUS_PERIMETER.name,

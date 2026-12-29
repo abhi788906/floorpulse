@@ -95,7 +95,7 @@ export const SafeCommuteDrawer: React.FC = () => {
       etaMinutes: 22,
       liveShareUrl: extUrl.trim(),
       status: 'EN_ROUTE',
-      verifiedMarshalPhone: '+91-80-4000-9911 (24x7 Security Desk)',
+      verifiedMarshalPhone: '112 (Emergency Services — Direct Dial)',
       checkedInAtIso: null,
       boardingOtp: '0000',
       otpVerified: true,
@@ -156,32 +156,64 @@ export const SafeCommuteDrawer: React.FC = () => {
               }}
             >
               {trip.status === 'REACHED_HOME' && 'Reached Home Safely'}
-              {trip.status === 'SOS_ACTIVE' && 'SOS Escalated to Security & Family'}
+              {trip.status === 'SOS_ACTIVE' && 'Emergency Quick-Dial Open'}
               {trip.status === 'BOARDING' && 'Awaiting 4-Digit Cab OTP'}
               {trip.status === 'EN_ROUTE' && `${trip.provider.replace('_', ' ')} En Route`}
             </span>
           </div>
 
-          {/* SOS Alert Banner */}
+          {/* Honest Emergency Quick-Dial Panel (Real tel:112 & sms: links — never fakes an automated alert) */}
           {trip.status === 'SOS_ACTIVE' && (
-            <div className="p-4 rounded-xl border border-red-500/45 bg-red-500/12 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-xs text-red-300">
-                <AlertTriangle className="h-5 w-5 text-red-400 shrink-0" />
-                <div>
-                  <div className="font-bold text-red-200">Emergency SOS Active</div>
-                  <div>
-                    Alerted 24x7 Security Desk &amp; <strong>{emergencyContact.name}</strong> ({emergencyContact.phone}) with vehicle{' '}
-                    <strong className="font-mono">{trip.vehicleNumber}</strong>.
+            <div className="p-4 rounded-xl border border-red-500/45 bg-red-500/12 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 text-xs text-red-200">
+                  <AlertTriangle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-bold text-red-100">Emergency Quick-Dial (Direct Device Call/SMS)</div>
+                    <div className="text-red-200/90">
+                      FloorPulse does <strong>not</strong> auto-dispatch calls or SMS. Tap below to
+                      call emergency services or message <strong>{emergencyContact.name}</strong>{' '}
+                      directly from your device with vehicle{' '}
+                      <strong className="font-mono">{trip.vehicleNumber}</strong>.
+                    </div>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setTrip((prev) => ({ ...prev, status: 'EN_ROUTE' }))}
+                  className="fp-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-400/40 text-red-200 shrink-0"
+                >
+                  Close Panel
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setTrip((prev) => ({ ...prev, status: 'EN_ROUTE' }))}
-                className="fp-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-400/40 text-red-200"
-              >
-                Stand Down SOS
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href="tel:112"
+                  className="fp-btn px-3.5 py-2 rounded-lg text-xs font-bold bg-red-600 text-white inline-flex items-center gap-1.5"
+                >
+                  <PhoneCall className="h-3.5 w-3.5" />
+                  Call 112 (Emergency)
+                </a>
+                {emergencyContact.phone && (
+                  <>
+                    <a
+                      href={`tel:${emergencyContact.phone.replace(/[^\d+]/g, '')}`}
+                      className="fp-btn px-3.5 py-2 rounded-lg text-xs font-semibold border border-red-400/50 text-red-100 inline-flex items-center gap-1.5"
+                    >
+                      <PhoneCall className="h-3.5 w-3.5" />
+                      Call {emergencyContact.name}
+                    </a>
+                    <a
+                      href={`sms:${emergencyContact.phone.replace(/[^\d+]/g, '')}?body=${encodeURIComponent(
+                        `Need help — currently in vehicle ${trip.vehicleNumber} (${trip.provider}). Please call me.`,
+                      )}`}
+                      className="fp-btn px-3.5 py-2 rounded-lg text-xs font-semibold border border-red-400/50 text-red-100 inline-flex items-center gap-1.5"
+                    >
+                      SMS {emergencyContact.name}
+                    </a>
+                  </>
+                )}
+              </div>
             </div>
           )}
 

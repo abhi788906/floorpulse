@@ -14,6 +14,11 @@ import {
   type SafetyCategory,
   type SafetyReportReceipt,
 } from '../engine/mindmapAndSafety';
+import {
+  gen3LogSafetyAccess,
+  gen3SubmitSafetyReport,
+  isAmplifyGen3Configured,
+} from '../services/amplifyGen3Client';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 const CATEGORIES: Array<{ id: SafetyCategory; label: string; desc: string }> = [
@@ -54,6 +59,19 @@ export const SafetyShieldPanel: React.FC = () => {
   const [anonymous, setAnonymous] = useState(true);
   const [summary, setSummary] = useState('');
   const [receipt, setReceipt] = useState<SafetyReportReceipt | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [persistedLive, setPersistedLive] = useState(false);
+  const isSignedInLive = session.mode === 'AMPLIFY_AUTH' && isAmplifyGen3Configured();
+
+  const mapToSqlCategory = (
+    cat: SafetyCategory,
+  ): 'HARASSMENT' | 'UNSAFE_COMMUTE' | 'HOSTILE_BEHAVIOR' | 'BURNOUT_OVERWORK' => {
+    if (cat === 'UNSAFE_COMMUTE') return 'UNSAFE_COMMUTE';
+    if (cat === 'BURNOUT_OR_COERCION') return 'BURNOUT_OVERWORK';
+    if (cat === 'FACILITY_SAFETY') return 'HOSTILE_BEHAVIOR';
+    return 'HARASSMENT';
+  };
 
   const jurisdictionCopy: Record<'IN_POSH' | 'US_EEOC' | 'EU_GDPR', string> = {
     IN_POSH:
@@ -64,15 +82,38 @@ export const SafetyShieldPanel: React.FC = () => {
       'EU / UK (GDPR Art. 6 & 9 + Whistleblowing Directive): Case metadata is minimized, isolated via PostgreSQL 17 RLS, and scheduled for purge 90 days after final resolution.',
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!summary.trim()) return;
+    setSubmitError(null);
     const created = createSafetyReport({
       category,
       summary,
       anonymous,
       reporterName: session.userName,
     });
+
+    if (isSignedInLive) {
+      setSubmitting(true);
+      try {
+        const res = await gen3SubmitSafetyReport({
+          caseId: created.caseId,
+          category: mapToSqlCategory(category),
+          isAnonymous: anonymous,
+          summary: summary.trim(),
+        });
+        if (!res.ok) {
+          setSubmitError(res.error || 'Could not save report to PostgreSQL. Please retry.');
+          return;
+        }
+        setPersistedLive(true);
+      } finally {
+        setSubmitting(false);
+      }
+    } else {
+      setPersistedLive(false);
+    }
+
     addSafetyReport(created);
     setReceipt(created);
     setSummary('');
@@ -99,29 +140,44 @@ export const SafetyShieldPanel: React.FC = () => {
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1 p-0.5 rounded-lg border text-[11px]" style={{ borderColor: 'var(--fp-border)' }}>
-            {(['EMPLOYEE', 'ETHICS_DESK'] as const).map((role) => (
-              <button
-                key={role}
-                type="button"
-                onClick={() => setActivePersona(role)}
-                className="fp-btn px-2.5 py-1 rounded-md font-semibold"
-                style={{
-                  background: activePersona === role ? 'var(--fp-accent-soft)' : 'transparent',
-                  color: activePersona === role ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
-                }}
-              >
-                {role === 'EMPLOYEE' ? 'Reporter View' : 'Ethics Desk View'}
-              </button>
-            ))}
-          </div>
+          {session.mode === 'AMPLIFY_AUTH' && (
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-lg border text-[11px]" style={{ borderColor: 'var(--fp-border)' }}>
+              {(['EMPLOYEE', 'ETHICS_DESK'] as const).map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => setActivePersona(role)}
+                  className="fp-btn px-2.5 py-1 rounded-md font-semibold"
+                  style={{
+                    background: activePersona === role ? 'var(--fp-accent-soft)' : 'transparent',
+                    color: activePersona === role ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                  }}
+                >
+                  {role === 'EMPLOYEE' ? 'Reporter View' : 'Ethics Desk View'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {!isSignedInLive && (
+          <div
+            className="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs text-amber-200"
+            role="note"
+          >
+            <strong>Demo Only — Not Sent:</strong> You are in Guest Sandbox mode. Submissions here
+            are local preview only and will not be transmitted or saved on reload. Sign in to save
+            encrypted records to PostgreSQL 17.
+          </div>
+        )}
 
         {receipt ? (
           <div className="p-5 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 space-y-3">
             <div className="flex items-center gap-2 text-emerald-400 font-display font-bold text-base">
               <CheckCircle2 className="h-5 w-5" />
-              Confidential Report Logged Securely
+              {persistedLive
+                ? 'Saved to PostgreSQL 17 Safety Vault (RLS Owner-Only)'
+                : 'Sandbox Preview Receipt (Demo Only — Not Sent)'}
             </div>
             <div className="grid sm:grid-cols-2 gap-3 text-xs">
               <div>
@@ -247,12 +303,19 @@ export const SafetyShieldPanel: React.FC = () => {
               {jurisdictionCopy[jurisdiction]}
             </p>
 
+            {submitError && <p className="text-xs text-red-400">{submitError}</p>}
+
             <button
               type="submit"
-              className="fp-btn fp-pill-cta w-full py-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
+              disabled={submitting}
+              className="fp-btn fp-pill-cta w-full py-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Lock className="h-4 w-4" />
-              Encrypt &amp; Submit Confidentially
+              {submitting
+                ? 'Saving to PostgreSQL 17...'
+                : isSignedInLive
+                  ? 'Save to PostgreSQL 17 Safety Vault'
+                  : 'Preview Local Receipt (Demo Only — Not Sent)'}
             </button>
           </form>
         )}
@@ -287,12 +350,25 @@ export const SafetyShieldPanel: React.FC = () => {
         <div className="fp-card p-5 space-y-2.5">
           <div className="flex items-center gap-2 font-display font-bold text-sm">
             <PhoneCall className="h-4 w-4 text-cyan-400" />
-            Immediate 24x7 Escalation Contacts
+            Direct Official Emergency Numbers
           </div>
           <div className="text-xs space-y-1.5 font-mono" style={{ color: 'var(--fp-text-muted)' }}>
-            <div>Ethics &amp; POSH Desk: +91-80-4000-9922</div>
-            <div>Campus Security &amp; Cab Marshal: +91-80-4000-9911</div>
-            <div>Employee Assistance &amp; Counseling: 1800-102-SAFE</div>
+            <div>
+              Emergency Services:{' '}
+              <a href="tel:112" className="underline text-cyan-400">
+                112 (Direct Call)
+              </a>
+            </div>
+            <div>
+              Women Helpline (India):{' '}
+              <a href="tel:181" className="underline text-cyan-400">
+                181 (Direct Call)
+              </a>
+            </div>
+            <div className="text-[11px] font-sans">
+              For workplace complaints, contact your organization&apos;s official Internal Committee
+              (IC) or HR hotline directly.
+            </div>
           </div>
         </div>
 
@@ -332,12 +408,11 @@ export const SafetyShieldPanel: React.FC = () => {
                     {activePersona === 'ETHICS_DESK' && rep.resolutionStatus !== 'RESOLVED' && (
                       <button
                         type="button"
-                        onClick={() =>
-                          updateSafetyReportStatus(
-                            rep.caseId,
-                            advanceSafetyCaseStatus(rep.resolutionStatus),
-                          )
-                        }
+                        onClick={() => {
+                          const nextStatus = advanceSafetyCaseStatus(rep.resolutionStatus);
+                          updateSafetyReportStatus(rep.caseId, nextStatus);
+                          void gen3LogSafetyAccess(rep.caseId, 'STATUS_UPDATED').catch(() => {});
+                        }}
                         className="fp-btn mt-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border inline-flex items-center gap-1"
                         style={{ borderColor: 'rgba(34, 211, 238, 0.4)', color: 'var(--fp-cyan)' }}
                       >
