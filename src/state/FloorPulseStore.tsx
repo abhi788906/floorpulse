@@ -280,9 +280,10 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       };
       void refreshLiveGen3();
+      // Fast 3-second multiplayer lobby polling when visible (paused on hidden tabs to stay $0/mo)
       const pollId = window.setInterval(() => {
         void refreshLiveGen3();
-      }, 15000);
+      }, 3000);
       return () => {
         active = false;
         window.clearInterval(pollId);
@@ -347,6 +348,40 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       window.clearInterval(timer);
     };
   }, []);
+
+  // Real-time debounced (600ms) multiplayer position & floor broadcast to PostgreSQL 17
+  useEffect(() => {
+    if (
+      !isAmplifyGen3Configured() ||
+      state.session.mode !== 'AMPLIFY_AUTH' ||
+      !state.geofence.inOfficeGeofence ||
+      !state.geofence.deskCoords
+    ) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      const floorNum = Number(state.userFloor.replace('F', '')) || 4;
+      void gen3UpsertPresence({
+        display_name: state.session.userName,
+        role_title: state.session.roleTitle,
+        floor: floorNum,
+        desk_x: state.geofence.deskCoords?.x ?? 6,
+        desk_y: state.geofence.deskCoords?.y ?? 5,
+        aura: state.selfStatus === 'OFF_CAMPUS' ? 'INVISIBLE' : state.selfStatus,
+        in_campus: true,
+      }).catch(() => {});
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    state.session.mode,
+    state.session.userName,
+    state.session.roleTitle,
+    state.userFloor,
+    state.geofence.inOfficeGeofence,
+    state.geofence.deskCoords?.x,
+    state.geofence.deskCoords?.y,
+    state.selfStatus,
+  ]);
 
   // Persist to localStorage & broadcast live to sibling browser tabs
   useEffect(() => {

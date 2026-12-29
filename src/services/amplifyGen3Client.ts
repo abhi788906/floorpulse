@@ -156,6 +156,7 @@ export async function gen3UpsertPresence(payload: {
     desk_y: payload.in_campus ? payload.desk_y : null,
     aura: payload.aura,
     in_campus: payload.in_campus,
+    logged_out_at: payload.aura === 'LOGGED_OUT' ? new Date().toISOString() : null,
     ttl_minutes: ttlMinutes,
     custom_status: payload.custom_status ? payload.custom_status.slice(0, 32) : null,
     geofence_trust_mode: 'CLIENT_SELF_REPORTED',
@@ -221,6 +222,8 @@ export interface Gen3LivePresenceRow {
   desk_y: number | null;
   aura: string;
   in_campus: boolean;
+  logged_out_at?: string | null;
+  updated_at?: string | null;
 }
 
 export async function gen3FetchActiveCampusPresence(): Promise<Gen3LivePresenceRow[]> {
@@ -228,10 +231,17 @@ export async function gen3FetchActiveCampusPresence(): Promise<Gen3LivePresenceR
   if (!client) return [];
   const { data, error } = await client
     .from('employee_presence')
-    .select('owner_id, display_name, role_title, floor, desk_x, desk_y, aura, in_campus')
+    .select('owner_id, display_name, role_title, floor, desk_x, desk_y, aura, in_campus, logged_out_at, updated_at')
     .eq('in_campus', true);
   if (error || !Array.isArray(data)) return [];
   return data as Gen3LivePresenceRow[];
+}
+
+export async function gen3MarkLoggedOut(): Promise<{ ok: boolean; error?: string }> {
+  const client = getGen3Backend();
+  if (!client) return { ok: false, error: 'Backend offline' };
+  const { error } = await client.rpc('mark_presence_logged_out');
+  return { ok: !error, error: error?.message };
 }
 
 export async function gen3SubmitSafetyReport(input: {

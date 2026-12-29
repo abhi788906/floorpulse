@@ -20,6 +20,7 @@ import {
   validateCognitoPassword,
 } from '../services/cognitoAuth';
 import {
+  gen3MarkLoggedOut,
   gen3SignInEmail,
   gen3SignInOrSignUpJudge,
   gen3SignOut,
@@ -267,6 +268,8 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
   };
 
   const handleSignOut = async () => {
+    // Mark presence as LOGGED_OUT so teammates see dimmed ghost for 3 minutes before Postgres RLS removes it
+    await gen3MarkLoggedOut().catch(() => {});
     await Promise.allSettled([gen3SignOut(), cognitoSignOut()]);
     signOutToSandbox();
     setPassword('');
