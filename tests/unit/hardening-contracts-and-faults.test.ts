@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import baseSql from '../../migrations/20261228103500_floorpulse_privacy_rls.sql?raw';
+import hardeningSql from '../../migrations/20261229120000_hardening_audit_and_ttl.sql?raw';
+import {
+  BLIND_DIGEST_VERSION,
+  getCurrentEpochSalt,
+  hashGoalTopic,
+} from '../../src/engine/kpiMatcher';
+import {
+  clearRouteCache,
+  findShortestPath,
+  getRouteCacheSize,
+} from '../../src/engine/pathfinding';
+import { buildOfficeGrid } from '../../src/data/officeFloorplan';
+import {
+  createInitialGeofence,
+  disconnectOutsideOffice,
+} from '../../src/services/amplifyClient';
+import { sanitizeStateForLocalStorage } from '../../src/services/persistence';
+
+describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injection & SQL Contracts', () => {
+  it('derives versioned PBKDF2-SHA256 digests that rotate across quarterly epoch salts', async () => {
+    expect(BLIND_DIGEST_VERSION).toBe(2);
+    const q4Salt = getCurrentEpochSalt(new Date('2026-12-29T00:00:00Z'));
+    const q1Salt = getCurrentEpochSalt(new Date('2027-01-15T00:00:00Z'));
+    expect(q4Salt).toBe('floorpulse:v2:2026-Q4');
+    expect(q1Salt).toBe('floorpulse:v2:2027-Q1');
+
+    const digestA = await hashGoalTopic('AWS Solutions Architect Certification', q4Salt);
+    const digestB = await hashGoalTopic('  aws solutions architect certification ', q4Salt);
+    const digestNextQuarter = await hashGoalTopic('AWS Solutions Architect Certification', q1Salt);
+
+    expect(digestA).toMatch(/^[a-f0-9]{64}$/);
+    expect(digestA).toBe(digestB);
+    expect(digestA).not.toBe(digestNextQuarter);
+  });
+
+  it('caches A* shortest paths in the LRU cache and produces deterministic floor snapshots', () => {
+    clearRouteCache();
+    const f4 = buildOfficeGrid();
+    const first = findShortestPath(f4, { x: 6, y: 5 }, { x: 16, y: 3 });
+    expect(first.steps).toBeGreaterThan(0);
+    expect(getRouteCacheSize()).toBe(1);
+
+    const second = findShortestPath(f4, { x: 6, y: 5 }, { x: 16, y: 3 });
+    expect(second).toEqual(first);
+    expect(getRouteCacheSize()).toBe(1);
+
+    // Mutating returned path must not corrupt the cached copy
+    second.path[0].x = 999;
+    const third = findShortestPath(f4, { x: 6, y: 5 }, { x: 16, y: 3 });
+    expect(third.path[0].x).toBe(6);
+  });
+
+  it('enforces zero off-campus coordinates and strips sensitive fields under storage fault scenarios', () => {
+    const wiped = disconnectOutsideOffice(createInitialGeofence());
+    expect(wiped.inOfficeGeofence).toBe(false);
+    expect(wiped.deskCoords).toBeNull();
+
+    const sanitized = sanitizeStateForLocalStorage({
+      theme: 'dark',
+      geofence: wiped,
+      safetyReports: [
+        {
+          caseId: 'FP-SAFE-9999',
+          category: 'HARASSMENT_OR_DISRESPECT',
+          reporterLabel: 'Anonymous',
+          summary: 'SECRET_PII_SHOULD_NOT_PERSIST',
+          submittedAtIso: new Date().toISOString(),
+          resolutionStatus: 'RECEIVED',
+        },
+      ],
+      activeTrip: {
+        id: 'trip-1',
+        mode: 'PERSONAL_CAB',
+        cabNumber: 'KA-01-XX-0001',
+        driverName: 'Driver',
+        otp: '4821',
+        destination: 'Home',
+        status: 'IN_TRANSIT',
+        liveShareUrl: 'https://track.example.com/private-secret-ride',
+      },
+    } as any);
+
+    const serialized = JSON.stringify(sanitized);
+    expect(serialized).not.toContain('SECRET_PII_SHOULD_NOT_PERSIST');
+    expect(serialized).not.toContain('private-secret-ride');
+  });
+
+  it('enforces PostgreSQL 17 RLS, wipe receipt RPC, and safety audit log contracts in migrations', () => {
+    const combined = `${baseSql}\n${hardeningSql}`;
+
+    // Every public table must enable RLS
+    const createdTables = [...combined.matchAll(/create table(?: if not exists)? public\.(\w+)/gi)].map(
+      (m) => m[1],
+    );
+    expect(createdTables.length).toBeGreaterThanOrEqual(7);
+    for (const table of createdTables) {
+      expect(combined).toContain(`alter table public.${table} enable row level security`);
+    }
+
+    // Zero anon grants on any table
+    expect(combined.toLowerCase()).not.toMatch(/grant\s+[^;]*\bto\s+anon\b/);
+
+    // Wave 1 hardening primitives present
+    expect(combined).toContain('function public.wipe_my_presence()');
+    expect(combined).toContain('public.safety_audit_log');
+    expect(combined).toContain('digest_version');
+    expect(combined).toContain('pod_messages_delete_own');
+  });
+});

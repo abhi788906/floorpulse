@@ -94,23 +94,56 @@ export function normalizeGoalTopic(raw: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
+export const BLIND_DIGEST_VERSION = 2;
+const PBKDF2_ITERATIONS = 100_000;
+
 /**
- * Hashes a normalized KPI / learning topic using Web Crypto SHA-256.
+ * Returns a quarterly-rotating epoch salt (e.g., "floorpulse:v2:2026-Q4") so blind
+ * goal digests are domain-separated, versioned, and resistant to rainbow tables.
+ */
+export function getCurrentEpochSalt(now: Date = new Date()): string {
+  const quarter = Math.floor(now.getUTCMonth() / 3) + 1;
+  return `floorpulse:v${BLIND_DIGEST_VERSION}:${now.getUTCFullYear()}-Q${quarter}`;
+}
+
+/**
+ * Derives a dictionary-resistant blind digest for a normalized KPI / learning topic
+ * using Web Crypto PBKDF2-HMAC-SHA256 (100,000 iterations) with a quarterly epoch salt.
  * Raw KPI text is never shared — only digest comparison is used for blind matching.
  */
-export async function hashGoalTopic(rawTopic: string): Promise<string> {
+export async function hashGoalTopic(
+  rawTopic: string,
+  epochSalt: string = getCurrentEpochSalt(),
+): Promise<string> {
   const normalized = normalizeGoalTopic(rawTopic);
   if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.subtle) {
-    const data = new TextEncoder().encode(`floorpulse-blind-kpi-v1:${normalized}`);
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest))
+    const enc = new TextEncoder();
+    const keyMaterial = await globalThis.crypto.subtle.importKey(
+      'raw',
+      enc.encode(normalized),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits'],
+    );
+    const derivedBits = await globalThis.crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: enc.encode(epochSalt),
+        iterations: PBKDF2_ITERATIONS,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      256,
+    );
+    return Array.from(new Uint8Array(derivedBits))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
   }
   // Deterministic fallback for non-Subtle environments (unit tests without Web Crypto)
   let h = 2166136261;
-  for (let i = 0; i < normalized.length; i += 1) {
-    h ^= normalized.charCodeAt(i);
+  const input = `${epochSalt}:${normalized}`;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
   return (h >>> 0).toString(16).padStart(8, '0').repeat(8);

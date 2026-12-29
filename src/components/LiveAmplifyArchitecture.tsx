@@ -553,9 +553,32 @@ export const LiveAmplifyArchitecture: React.FC = () => {
             <span style={{ color: 'var(--fp-text-muted)' }}>DEPLOYMENT</span>
             <span className="font-bold text-emerald-400">Available</span>
           </div>
-          <span style={{ color: 'var(--fp-text-muted)' }}>
-            0 github keys &middot; checkov + semgrep + trivy &middot; $0.00/mo
-          </span>
+          <div className="flex flex-wrap items-center gap-3" style={{ color: 'var(--fp-text-muted)' }}>
+            <a
+              href="https://github.com/abhi788906/floorpulse/blob/main/docs/agent-toolkit-proof.md"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-dotted hover:text-cyan-400"
+            >
+              Agent Toolkit Proof
+            </a>
+            <a
+              href="https://github.com/abhi788906/floorpulse/tree/main/docs/adr"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-dotted hover:text-cyan-400"
+            >
+              Privacy ADRs
+            </a>
+            <a
+              href="https://github.com/abhi788906/floorpulse/blob/main/docs/COST_PROJECTION.md"
+              target="_blank"
+              rel="noreferrer"
+              className="underline decoration-dotted hover:text-cyan-400"
+            >
+              Cost Model ($0/mo → 2k users)
+            </a>
+          </div>
         </div>
 
         {/* Dynamic Narrative Caption */}

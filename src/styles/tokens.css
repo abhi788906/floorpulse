@@ -25,11 +25,11 @@
   --fp-surface-elevated: #111833;
   --fp-border: rgba(148, 163, 184, 0.14);
   --fp-text: #ffffff;
-  --fp-text-muted: #94a3b8;
-  --fp-cyan: #22d3ee;
-  --fp-indigo: #6366f1;
-  --fp-accent: #22d3ee;
-  --fp-accent-strong: #38bdf8;
+  --fp-text-muted: #cbd5e1;
+  --fp-cyan: #67e8f9;
+  --fp-indigo: #818cf8;
+  --fp-accent: #38bdf8;
+  --fp-accent-strong: #67e8f9;
   --fp-accent-soft: rgba(34, 211, 238, 0.12);
   --fp-warm: #f59e0b;
   --fp-danger: #ef4444;
@@ -180,5 +180,17 @@ h3,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .fp-card,
+  .fp-btn {
+    border: 1px solid ButtonText !important;
+    forced-color-adjust: auto;
+  }
+  :focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px;
   }
 }

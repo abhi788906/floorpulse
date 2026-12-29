@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Car,
   Cloud,
   Coffee,
   Compass,
   GitBranch,
+  HelpCircle,
   Home,
   MessageSquare,
   Moon,
@@ -18,20 +19,55 @@ import { FloorPulseProvider, useFloorPulse } from './state/FloorPulseStore';
 import { PrivacyGeofenceBar } from './components/PrivacyGeofenceBar';
 import { OfficeMapCanvas } from './components/OfficeMapCanvas';
 import { CultureBeaconStrip } from './components/CultureBeaconModal';
-import { SafeCommuteDrawer } from './components/SafeCommuteDrawer';
-import { CarpoolBoard } from './components/CarpoolBoard';
-import { PromotionMindmap } from './components/PromotionMindmap';
-import { TeamQuestsPanel } from './components/TeamQuestsPanel';
-import { SafetyShieldPanel } from './components/SafetyShieldModal';
-import { LiveAmplifyArchitecture } from './components/LiveAmplifyArchitecture';
 import { AuthAccountModal } from './components/AuthAccountModal';
-import { TeamChatPanel } from './components/TeamChatPanel';
-import { JiraIntegrationsHub } from './components/JiraIntegrationsHub';
 import { CommandPalette } from './components/CommandPalette';
 import { HomeLandingPage } from './components/HomeLandingPage';
-import { FocusCoachPanel } from './components/FocusCoachPanel';
 import { SmartShiftBanner } from './components/SmartShiftBanner';
 import type { WorkspaceTab } from './services/amplifyClient';
+
+// Code-split secondary workspace panels for fast initial paint & smaller core bundle
+const SafeCommuteDrawer = lazy(() =>
+  import('./components/SafeCommuteDrawer').then((m) => ({ default: m.SafeCommuteDrawer })),
+);
+const CarpoolBoard = lazy(() =>
+  import('./components/CarpoolBoard').then((m) => ({ default: m.CarpoolBoard })),
+);
+const PromotionMindmap = lazy(() =>
+  import('./components/PromotionMindmap').then((m) => ({ default: m.PromotionMindmap })),
+);
+const TeamQuestsPanel = lazy(() =>
+  import('./components/TeamQuestsPanel').then((m) => ({ default: m.TeamQuestsPanel })),
+);
+const SafetyShieldPanel = lazy(() =>
+  import('./components/SafetyShieldModal').then((m) => ({ default: m.SafetyShieldPanel })),
+);
+const LiveAmplifyArchitecture = lazy(() =>
+  import('./components/LiveAmplifyArchitecture').then((m) => ({
+    default: m.LiveAmplifyArchitecture,
+  })),
+);
+const TeamChatPanel = lazy(() =>
+  import('./components/TeamChatPanel').then((m) => ({ default: m.TeamChatPanel })),
+);
+const JiraIntegrationsHub = lazy(() =>
+  import('./components/JiraIntegrationsHub').then((m) => ({ default: m.JiraIntegrationsHub })),
+);
+const FocusCoachPanel = lazy(() =>
+  import('./components/FocusCoachPanel').then((m) => ({ default: m.FocusCoachPanel })),
+);
+
+const PanelSkeleton: React.FC<{ label: string }> = ({ label }) => (
+  <div
+    className="fp-card p-8 animate-pulse space-y-3"
+    role="status"
+    aria-live="polite"
+    aria-label={`Loading ${label}`}
+  >
+    <div className="h-5 w-48 rounded bg-slate-700/40" />
+    <div className="h-3 w-80 max-w-full rounded bg-slate-700/30" />
+    <div className="h-44 w-full rounded-xl bg-slate-700/20" />
+  </div>
+);
 
 const NAV_TABS: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: React.ReactNode }> = [
   { id: 'home', label: 'Home', shortLabel: 'Home', icon: <Home className="h-3.5 w-3.5 shrink-0" /> },
@@ -57,20 +93,29 @@ const Shell: React.FC = () => {
   const [accountOpen, setAccountOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [archModalOpen, setArchModalOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const unreadCount = channels.reduce((sum, ch) => sum + ch.unread, 0);
 
-  // Global Cmd+K / Ctrl+K shortcut to open Quick Jump anywhere
+  // Global Cmd+K / Ctrl+K shortcut to open Quick Jump and '?' for keyboard help
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (e.key === '?' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      } else if (e.key === 'Escape' && shortcutsOpen) {
+        setShortcutsOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [shortcutsOpen]);
 
   return (
     <div className="min-h-screen w-full overflow-x-clip flex flex-col fp-starfield">
@@ -127,11 +172,11 @@ const Shell: React.FC = () => {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Compact ⌘K Quick Jump */}
+            {/* Discoverable ⌘K Quick Jump */}
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              aria-label="Open quick jump search"
+              aria-label="Open quick jump search (Command K)"
               className="fp-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs whitespace-nowrap shrink-0"
               style={{
                 background: 'var(--fp-surface)',
@@ -140,7 +185,20 @@ const Shell: React.FC = () => {
               }}
             >
               <Search className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+              <span className="hidden lg:inline">Search</span>
               <kbd className="hidden sm:inline font-mono text-[11px] opacity-80">&#8984;K</kbd>
+            </button>
+
+            {/* Keyboard Shortcuts Help (?) */}
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="Open keyboard shortcuts help"
+              title="Keyboard shortcuts (?)"
+              className="fp-btn h-8 w-8 rounded-lg border flex items-center justify-center shrink-0"
+              style={{ background: 'var(--fp-surface)', borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
             </button>
 
             {/* Profile / Cognito Sign In */}
@@ -289,12 +347,14 @@ const Shell: React.FC = () => {
                 Encrypted <span className="fp-gradient-word">Team Chat</span>, Jira &amp; Apps
               </h1>
               <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
-                End-to-end encrypted DMs &amp; team channels with GIFs, Slack/Teams bridges, live
-                Jira sprint tickets, and one-click app integrations.
+                Client-side AES-256-GCM DMs &amp; study pods with inviter-controlled history
+                cutoffs, plus clearly labeled simulated Slack/Teams/Jira connectors.
               </p>
             </div>
-            <TeamChatPanel />
-            <JiraIntegrationsHub />
+            <Suspense fallback={<PanelSkeleton label="Team Chat" />}>
+              <TeamChatPanel />
+              <JiraIntegrationsHub />
+            </Suspense>
           </div>
         )}
 
@@ -309,8 +369,10 @@ const Shell: React.FC = () => {
                 arrival home, or reserve a colleague carpool seat.
               </p>
             </div>
-            <SafeCommuteDrawer />
-            <CarpoolBoard />
+            <Suspense fallback={<PanelSkeleton label="Safe Commute" />}>
+              <SafeCommuteDrawer />
+              <CarpoolBoard />
+            </Suspense>
           </div>
         )}
 
@@ -321,13 +383,15 @@ const Shell: React.FC = () => {
                 KPI Quests &amp; <span className="fp-gradient-word">Promotion Mindmap</span>
               </h1>
               <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
-                See exactly what earns your next promotion, celebrate team wins, and protect
-                sustainable work-life rhythm.
+                Employee-owned career growth milestones, private PBKDF2-salted co-learner matching,
+                and sustainable focus sessions.
               </p>
             </div>
-            <FocusCoachPanel />
-            <PromotionMindmap />
-            <TeamQuestsPanel />
+            <Suspense fallback={<PanelSkeleton label="Career Mindmap" />}>
+              <FocusCoachPanel />
+              <PromotionMindmap />
+              <TeamQuestsPanel />
+            </Suspense>
           </div>
         )}
 
@@ -338,11 +402,13 @@ const Shell: React.FC = () => {
                 Confidential <span className="fp-gradient-word">Safety Shield</span>
               </h1>
               <p className="text-xs sm:text-sm max-w-2xl" style={{ color: 'var(--fp-text-muted)' }}>
-                Report workplace harassment, unsafe commutes, or burnout pressure anonymously with
-                strict owner-scoped privacy.
+                Report workplace harassment, unsafe commutes, or burnout pressure confidentially
+                with PostgreSQL 17 RLS isolation and append-only audit logging.
               </p>
             </div>
-            <SafetyShieldPanel />
+            <Suspense fallback={<PanelSkeleton label="Safety Shield" />}>
+              <SafetyShieldPanel />
+            </Suspense>
           </div>
         )}
       </main>
@@ -407,10 +473,63 @@ const Shell: React.FC = () => {
                 <X className="h-3.5 w-3.5" /> Close Architecture View
               </button>
             </div>
-            <LiveAmplifyArchitecture />
+            <Suspense fallback={<PanelSkeleton label="AWS Architecture Console" />}>
+              <LiveAmplifyArchitecture />
+            </Suspense>
           </div>
         </div>
       )}
+
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-sm"
+          style={{ background: 'rgba(5, 8, 20, 0.80)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts help"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="fp-card p-6 w-full max-w-md space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-display font-bold text-lg">Keyboard Shortcuts</h2>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close keyboard shortcuts"
+                className="fp-btn p-1 rounded-lg border"
+                style={{ borderColor: 'var(--fp-border)' }}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <dl className="space-y-2.5 text-xs">
+              {[
+                ['WASD / Arrow Keys', 'Walk tile-by-tile across the 3-floor campus map'],
+                ['Click any floor tile', 'Auto-walk along cached A* shortest path'],
+                ['⌘K / Ctrl+K', 'Open Quick Jump command palette'],
+                ['?', 'Toggle this keyboard shortcuts reference'],
+                ['Esc', 'Close active modal or drawer'],
+              ].map(([key, desc]) => (
+                <div key={key} className="flex items-center justify-between gap-3">
+                  <dt className="font-mono font-semibold px-2 py-0.5 rounded border" style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-cyan)' }}>
+                    {key}
+                  </dt>
+                  <dd className="text-right" style={{ color: 'var(--fp-text-muted)' }}>
+                    {desc}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
+
+      <div className="sr-only" role="status" aria-live="polite">
+        Active workspace section: {activeTab}
+      </div>
 
       <AuthAccountModal open={accountOpen} onClose={() => setAccountOpen(false)} />
       <CommandPalette

@@ -1,28 +1,31 @@
-# FloorPulse — Privacy-First Workplace Coordination on AWS Amplify & Serverless
+# FloorPulse — Privacy-First Workplace Coordination on AWS Amplify Gen 3
 
 > *"Your employer should know whether the office is safe and energized — they shouldn't need to know where you are every minute to prove it."*
 
-> **Live Production App (AWS Amplify Gen 3 · Postgres 17 RLS · Free Plan):** https://floorpulse.amplify.app  
-> **Demo Video (2m 42s):** https://youtu.be/edn9DJOiN4I  
+> **Live Production App (AWS Amplify Gen 3 · Postgres 17 RLS · Basic Free Plan `$0.00/mo`):** https://floorpulse.amplify.app  
+> **Demo Video:** https://youtu.be/edn9DJOiN4I  
 > **AWS Builder Center Project Article:** https://builder.aws.com/project/3O62qonqvgXoN8JzkTAegbxLZui/floorpulse-an-office-map-where-leaving-campus-wipes-your-location-and-blind-sha-256-hashes-match-you-with-co-learners  
+> **PostgreSQL 17 Kernel RLS Migrations & Verification:** [migrations/](./migrations) · [tests/rls/verify-rls.mjs](./tests/rls/verify-rls.mjs) (20+ RLS policies, zero `anon` PII grants)  
 > **AWS Agent Toolkit Proof:** [docs/agent-toolkit-proof.md](./docs/agent-toolkit-proof.md)  
-> **Live Serverless API Health (`HTTP 200`):** https://uppdda2zj2.execute-api.ap-south-1.amazonaws.com/health  
-> **Live Auth & Kernel RLS Enforcement Proofs:** `/safety` & `/workspace` (`HTTP 401`) + 18 PostgreSQL 17 RLS policies ([tests/rls/verify-rls.mjs](./tests/rls/verify-rls.mjs))  
-> **License:** [MIT License](./LICENSE) (OSI Approved)  
-> **Hackathon Track:** AWS Builder Center — *Amplify Your Ideas* (`#workplace-efficiency`)  
-> **Design System & Architecture:** [DESIGN.md](./DESIGN.md) · [docs/floorpulse-amplify-architecture.drawio](./docs/floorpulse-amplify-architecture.drawio)
+> **Architecture Decisions, Costs & Roadmap:** [ADRs](./docs/adr) · [Cost Projections (Free → 2,000 Users)](./docs/COST_PROJECTION.md) · [Enterprise Roadmap](./docs/ENTERPRISE_ROADMAP.md) · [Design System](./DESIGN.md) · [Diagram](./docs/floorpulse-amplify-architecture.drawio) · [Changelog](./CHANGELOG.md)  
+> **License:** [MIT License](./LICENSE) (OSI Approved) · **Hackathon Track:** *Amplify Your Ideas* (`#workplace-efficiency`)
+
+## 60-Second Judge Executive Summary
+- **One Core Problem:** Hybrid employees waste time hunting for teammates and study peers across floors, while employers increasingly reach for invasive tracking tools.
+- **One Core Architectural Proof:** **AWS Amplify Gen 3 (Managed Aurora PostgreSQL 17 + Better Auth)** enforces privacy inside the database kernel itself — leaving campus nulls `desk_x`/`desk_y` and returns a cryptographic SHA-256 wipe receipt, blind **PBKDF2-SHA256** digests match co-learners only on mutual double opt-in, and study-pod history cutoffs are enforced in PostgreSQL RLS.
+- **Verify Live in 10 Seconds:** Open **https://floorpulse.amplify.app** → click **Sign In** → **1-Click Judge Mode** → open **AWS Architecture** → run **Live PostgreSQL 17 RLS Drills**.
 
 **FloorPulse** answers a hard engineering and ethical question: **can we build a hybrid workplace coordination platform where employees find colleagues, coordinate safe late-shift commutes, and report safety concerns — without turning the office into a surveillance system?**
 
 ---
 
-## Workplace Anti-Surveillance Charter (Enforced in Code)
+## Workplace Anti-Surveillance Charter (Enforced in PostgreSQL 17 Kernel + Code)
 
-1. **Opt-In Presence, Zero Background GPS:** Browsers cannot read Wi-Fi SSIDs directly, so FloorPulse combines client-side 180m Haversine GPS checks with an explicit employee-controlled office session toggle, `DELETE /presence` server-side wipe, and a **2-hour DynamoDB TTL**.
-2. **No Individual Productivity Scoring:** Team Leads view *aggregated* pod wellness indicators only; career mindmap milestones are **employee-controlled** and never used for automated promotion decisions.
-3. **Owner + Cognito `EthicsDesk` Group Isolation:** Unauthenticated requests to `/safety` are rejected at the AWS API Gateway edge with **`HTTP 401`**. Employees can read only their own `SAFETY#<sub from JWT>` receipts; only verified members of the Cognito `EthicsDesk` group can triage anonymized `SAFETY_DESK` cases (`reporterIdentity: ANONYMOUS_STRIPPED`).
+1. **Opt-In Presence, Zero Background GPS:** Browsers cannot read Wi-Fi SSIDs directly, so FloorPulse pairs a transparent **client-side 180m Haversine privacy trigger** with server-enforced PostgreSQL 17 `CHECK (in_campus = true OR (desk_x IS NULL AND desk_y IS NULL))`, configurable TTL (`30–480m`), and `public.wipe_my_presence()` returning a SHA-256 wipe receipt.
+2. **Dictionary-Resistant Blind Co-Learner Matching:** Learning goals are hashed client-side with **Web Crypto PBKDF2-HMAC-SHA256 (100,000 iterations)** and a quarterly-rotating epoch salt (`v2`). `public.blind_kpi_hashes` enforces strict owner-only RLS; peers are revealed only via `public.find_mutual_colearners()` when **both** users opt in.
+3. **Safety Vault Audit & Jurisdiction Awareness:** `public.safety_reports` isolates reads to `owner_id = auth.uid()` and verified `ethics_desk_reviewers`, logs every reviewer action to append-only `public.safety_audit_log`, documents a 90-day post-resolution retention policy, and provides India (PoSH Act), US (EEOC), and EU/UK (GDPR) guidance.
 4. **Zero Sensitive Plaintext in `localStorage`:** Unit-tested `sanitizeStateForLocalStorage()` strips chat plaintext, confidential safety reports, and live ride-share URLs before any browser storage write.
-5. **Auditable Access & Rate Limiting:** API Gateway logs every request to CloudWatch (365-day retention) with edge throttling (`25 req/s`, burst `50`) and X-Ray active tracing on Lambda.
+5. **Single Canonical Backend & DevSecOps Gate:** AWS Amplify Gen 3 is the single production source of truth ([ADR-0001](./docs/adr/0001-amplify-gen3-single-source-of-truth.md)), verified by Vitest, TypeScript, Checkov, Semgrep, Trivy, Gitleaks, and Terraform Validate in CI.
 
 ---
 
@@ -65,7 +68,7 @@ aws agent-toolkit --region us-east-1 add-skill --skill-name aws-amplify
 
 ```bash
 npm ci
-npm run test             # 49 Vitest unit tests (9 suites: A*, geofence, blind SHA-256 KPI match, group history, Smart Shift, Focus Coach, storage sanitizer, Cognito policy)
+npm run test             # 53 Vitest unit, contract & fault-injection tests (10 suites)
 npm run build            # TypeScript strict check + Vite code-split production build
 npm run gate             # 10-check static security & privacy gate
 npm run dev              # Local dev server (http://127.0.0.1:4174)

@@ -17,11 +17,14 @@ export const PrivacyGeofenceBar: React.FC = () => {
   } = useFloorPulse();
 
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);
+  const [gpsError, setGpsError] = useState<boolean>(false);
   const [checkingGps, setCheckingGps] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [ttlMinutes, setTtlMinutes] = useState<60 | 120 | 240>(120);
+  const [copiedReceipt, setCopiedReceipt] = useState(false);
 
   const handleCopyInvite = () => {
-    const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://main.dofwsur3zv69d.amplifyapp.com';
+    const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://floorpulse.amplify.app';
     const inviteText = `Join our campus floor on FloorPulse (Privacy-First Office OS on AWS): ${shareUrl}`;
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(inviteText);
@@ -32,27 +35,31 @@ export const PrivacyGeofenceBar: React.FC = () => {
 
   const handleRealGpsCheck = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGpsNotice('Browser Geolocation unavailable — using simulated campus perimeter.');
+      setGpsError(true);
+      setGpsNotice('Browser Geolocation unavailable — client-side geofence fell back to manual opt-in mode.');
       return;
     }
     setCheckingGps(true);
     setGpsNotice(null);
+    setGpsError(false);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const res = applyGpsCheck(
           { lat: pos.coords.latitude, lng: pos.coords.longitude },
-          true,
+          geofence.officeWifiConnected,
         );
         setCheckingGps(false);
+        setGpsError(false);
         setGpsNotice(
           res.inside
-            ? `GPS verified inside campus (${res.distanceMeters}m from center).`
-            : `GPS is ${res.distanceMeters}m outside campus (>${DEFAULT_CAMPUS_PERIMETER.radiusMeters}m) — auto-disconnected & wiped coords.`,
+            ? `Client GPS check inside campus (${res.distanceMeters}m from center) · Server RLS TTL ${ttlMinutes}m.`
+            : `Client GPS is ${res.distanceMeters}m outside campus (>${DEFAULT_CAMPUS_PERIMETER.radiusMeters}m) — auto-disconnected & wiped coords.`,
         );
       },
       () => {
         setCheckingGps(false);
-        setGpsNotice('Location permission declined — keeping opt-in privacy mode.');
+        setGpsError(true);
+        setGpsNotice('Location permission declined — staying in explicit opt-in privacy mode. Retry anytime.');
       },
       { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 },
     );
@@ -77,7 +84,7 @@ export const PrivacyGeofenceBar: React.FC = () => {
 
           {geofence.monitoringActive ? (
             <span className="truncate">
-              <strong style={{ color: 'var(--fp-text)' }}>Geofence Locked</strong> &middot;{' '}
+              <strong style={{ color: 'var(--fp-text)' }}>Client Geofence + RLS TTL</strong> &middot;{' '}
               <span style={{ color: 'var(--fp-cyan)' }}>
                 {session.officeName} ({geofence.deskCoords?.x}, {geofence.deskCoords?.y})
               </span>{' '}
@@ -88,24 +95,51 @@ export const PrivacyGeofenceBar: React.FC = () => {
               <span className="hidden lg:inline ml-2 font-mono text-[11px] opacity-75">
                 &middot;{' '}
                 {session.mode === 'AMPLIFY_AUTH' && isCloudLive
-                  ? 'Live AWS Sync'
+                  ? 'Live Amplify Gen 3'
                   : 'Guest Sandbox'}
               </span>
             </span>
           ) : (
-            <span>
+            <span className="inline-flex flex-wrap items-center gap-1.5">
               <strong className="text-amber-400">Off-Campus Wiped</strong> &middot;{' '}
               <code className="font-mono">deskCoords = null</code>
               {lastServerWipeReceipt && (
-                <span className="ml-1.5 font-mono text-emerald-400">
-                  &middot; {lastServerWipeReceipt}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                      void navigator.clipboard.writeText(lastServerWipeReceipt);
+                    }
+                    setCopiedReceipt(true);
+                    window.setTimeout(() => setCopiedReceipt(false), 2000);
+                  }}
+                  className="font-mono text-emerald-400 underline decoration-dotted hover:opacity-80"
+                  title="Copy cryptographic wipe receipt"
+                >
+                  &middot; {copiedReceipt ? 'Receipt Copied' : lastServerWipeReceipt}
+                </button>
               )}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {geofence.monitoringActive && (
+            <label className="hidden sm:inline-flex items-center gap-1 font-mono text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+              <span>TTL:</span>
+              <select
+                aria-label="Presence auto-expiry TTL"
+                value={ttlMinutes}
+                onChange={(e) => setTtlMinutes(Number(e.target.value) as 60 | 120 | 240)}
+                className="rounded border px-1 py-0.5 text-[11px]"
+                style={{ background: 'var(--fp-surface)', borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
+              >
+                <option value={60}>60m</option>
+                <option value={120}>120m</option>
+                <option value={240}>240m</option>
+              </select>
+            </label>
+          )}
           <button
             type="button"
             onClick={handleCopyInvite}
@@ -162,10 +196,21 @@ export const PrivacyGeofenceBar: React.FC = () => {
 
       {gpsNotice && (
         <div
-          className="max-w-7xl mx-auto mt-1.5 text-[11px] font-mono"
-          style={{ color: 'var(--fp-cyan)' }}
+          role="status"
+          aria-live="polite"
+          className="max-w-7xl mx-auto mt-1.5 text-[11px] font-mono flex items-center justify-between gap-2"
+          style={{ color: gpsError ? '#fbbf24' : 'var(--fp-cyan)' }}
         >
-          {gpsNotice}
+          <span>{gpsNotice}</span>
+          {gpsError && (
+            <button
+              type="button"
+              onClick={handleRealGpsCheck}
+              className="underline font-semibold shrink-0"
+            >
+              Retry GPS
+            </button>
+          )}
         </div>
       )}
     </div>

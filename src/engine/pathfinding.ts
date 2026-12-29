@@ -8,6 +8,30 @@ export interface RouteResult {
 }
 
 const WALKING_SPEED_MPS = 1.25;
+const ROUTE_CACHE_MAX_ENTRIES = 128;
+const routeCache = new Map<string, RouteResult>();
+
+export function clearRouteCache(): void {
+  routeCache.clear();
+}
+
+export function getRouteCacheSize(): number {
+  return routeCache.size;
+}
+
+function gridSignature(grid: TileType[][]): string {
+  const rows = grid.length;
+  const cols = grid[0]?.length ?? 0;
+  let hash = 2166136261 ^ (rows * 31 + cols);
+  for (let y = 0; y < rows; y += 1) {
+    const row = grid[y];
+    for (let x = 0; x < cols; x += 1) {
+      hash ^= row[x];
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  return `${rows}x${cols}:${(hash >>> 0).toString(16)}`;
+}
 
 function keyOf(p: GridPoint): string {
   return `${p.x},${p.y}`;
@@ -84,6 +108,18 @@ export function findShortestPath(
     return { path: [start], steps: 0, distanceMeters: 0, etaSeconds: 0 };
   }
 
+  const cacheKey = `${gridSignature(grid)}|${start.x},${start.y}->${goal.x},${goal.y}`;
+  const cached = routeCache.get(cacheKey);
+  if (cached) {
+    // Refresh LRU order
+    routeCache.delete(cacheKey);
+    routeCache.set(cacheKey, cached);
+    return {
+      ...cached,
+      path: cached.path.map((p) => ({ ...p })),
+    };
+  }
+
   const openSet: GridPoint[] = [start];
   const openKeys = new Set<string>([keyOf(start)]);
   const closedKeys = new Set<string>();
@@ -126,7 +162,16 @@ export function findShortestPath(
       const steps = Math.max(0, path.length - 1);
       const distanceMeters = Math.round(steps * METERS_PER_TILE * 10) / 10;
       const etaSeconds = Math.max(1, Math.round(distanceMeters / WALKING_SPEED_MPS));
-      return { path, steps, distanceMeters, etaSeconds };
+      const result: RouteResult = { path, steps, distanceMeters, etaSeconds };
+      if (routeCache.size >= ROUTE_CACHE_MAX_ENTRIES) {
+        const oldestKey = routeCache.keys().next().value;
+        if (oldestKey !== undefined) routeCache.delete(oldestKey);
+      }
+      routeCache.set(cacheKey, {
+        ...result,
+        path: result.path.map((p) => ({ ...p })),
+      });
+      return result;
     }
 
     closedKeys.add(currentKey);

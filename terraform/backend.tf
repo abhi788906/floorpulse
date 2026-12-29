@@ -63,8 +63,9 @@ resource "aws_iam_role" "api_lambda" {
 
 resource "aws_cloudwatch_log_group" "api_lambda" {
   #checkov:skip=CKV_AWS_158:AWS-managed CloudWatch encryption used to keep $0.00/mo Free Tier
+  #checkov:skip=CKV_AWS_338:Data minimization (GDPR/DPDP) restricts operational access logs to 30 days
   name              = "/aws/lambda/${var.project_name}-${var.environment}-api"
-  retention_in_days = 365
+  retention_in_days = 30
 }
 
 data "aws_iam_policy_document" "lambda_least_privilege" {
@@ -216,8 +217,9 @@ resource "aws_apigatewayv2_route" "protected" {
 
 resource "aws_cloudwatch_log_group" "apigw_access" {
   #checkov:skip=CKV_AWS_158:AWS-managed CloudWatch encryption used to keep $0.00/mo Free Tier
+  #checkov:skip=CKV_AWS_338:Data minimization (GDPR/DPDP) restricts operational access logs to 30 days
   name              = "/aws/apigateway/${var.project_name}-${var.environment}-http-api"
-  retention_in_days = 365
+  retention_in_days = 30
 }
 
 resource "aws_apigatewayv2_stage" "default" {
