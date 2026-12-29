@@ -258,21 +258,23 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           </button>
         </div>
 
-        {/* 1-Click Judge Mode (Amplify Gen 3 Better Auth + Postgres 17 RLS) */}
-        <div
+        {/* Collapsible 1-Click Judge Mode (keeps employee sign-in clean while giving reviewers instant access) */}
+        <details
+          open={gen3Ready}
           className="rounded-xl border p-3.5 space-y-2.5"
           style={{
             borderColor: 'rgba(34, 211, 238, 0.32)',
             background: isDark ? 'rgba(14, 24, 46, 0.72)' : '#f0f9ff',
           }}
         >
-          <div className="flex items-center justify-between gap-2">
+          <summary className="cursor-pointer list-none flex items-center justify-between gap-2">
             <span className="text-[11px] font-mono uppercase tracking-wider font-bold text-cyan-400">
-              1-Click Judge Mode {gen3Ready ? '· Live Gen 3 Postgres RLS' : '· Instant Preview'}
+              Reviewing for Hackathon? · 1-Click Judge Mode
             </span>
             <button
               type="button"
-              onClick={() => {
+              onClick={(e) => {
+                e.preventDefault();
                 resetDemoState();
                 setNotice('Demo state reset cleanly.');
               }}
@@ -281,9 +283,9 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
               <RotateCcw className="h-3 w-3" />
               Reset
             </button>
-          </div>
-          <p className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
-            Open two tabs and sign in as Arjun &amp; Priya to test live double opt-in SHA-256 matching and RLS isolation.
+          </summary>
+          <p className="text-[11px] pt-1" style={{ color: 'var(--fp-text-muted)' }}>
+            Demo accounts only (not for production employees). Open two tabs as Arjun &amp; Priya to test live double opt-in matching and PostgreSQL 17 RLS isolation.
           </p>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -303,7 +305,7 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
               Sign In as Priya
             </button>
           </div>
-        </div>
+        </details>
 
         {/* Mode Switcher */}
         <div

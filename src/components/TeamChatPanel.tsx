@@ -8,9 +8,11 @@ import {
   Send,
   Share2,
   Smile,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
+import { gen3ForgetPodMessages } from '../services/amplifyGen3Client';
 import {
   CURATED_GIFS,
   encryptChatMessage,
@@ -62,6 +64,7 @@ export const TeamChatPanel: React.FC = () => {
   const [historyPolicy, setHistoryPolicy] = useState<HistorySharePolicy>('NONE_FROM_NOW');
   const [customSince, setCustomSince] = useState('');
   const [previewInviteeName, setPreviewInviteeName] = useState<string | null>(null);
+  const [forgetNotice, setForgetNotice] = useState<string | null>(null);
   const keyRef = useRef<CryptoKey | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -298,8 +301,11 @@ export const TeamChatPanel: React.FC = () => {
           <div className="p-3.5 border-b space-y-2.5" style={{ borderColor: 'var(--fp-border)' }}>
             <div className="flex items-center justify-between">
               <span className="font-display font-bold text-base">Chats</span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 inline-flex items-center gap-1">
-                <Lock className="h-2.5 w-2.5" /> E2EE
+              <span
+                className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 inline-flex items-center gap-1"
+                title="Client-side AES-256-GCM payload encryption with ephemeral session key"
+              >
+                <Lock className="h-2.5 w-2.5" /> AES-256-GCM · Session Key
               </span>
             </div>
 
@@ -497,6 +503,27 @@ export const TeamChatPanel: React.FC = () => {
 
               <button
                 type="button"
+                onClick={async () => {
+                  setMessages((prev) =>
+                    prev.filter(
+                      (m) =>
+                        !(m.channelId === activeChannel.id && m.senderName === session.userName),
+                    ),
+                  );
+                  await gen3ForgetPodMessages(activeChannel.id);
+                  setForgetNotice('Your messages in this channel were hard-deleted.');
+                  window.setTimeout(() => setForgetNotice(null), 3000);
+                }}
+                title="Hard-delete your messages in this conversation (PostgreSQL RLS pod_messages_delete_own)"
+                className="fp-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border text-rose-400"
+                style={{ borderColor: 'rgba(244, 63, 94, 0.35)' }}
+              >
+                <Trash2 className="h-3 w-3" />
+                Forget
+              </button>
+
+              <button
+                type="button"
                 onClick={handleCycleBridge}
                 className="fp-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border"
                 style={{
@@ -524,10 +551,21 @@ export const TeamChatPanel: React.FC = () => {
                 }}
               >
                 <Lock className="h-3 w-3" />
-                {showCiphertext ? 'Hide E2EE' : 'Inspect E2EE'}
+                {showCiphertext ? 'Hide Cipher' : 'Inspect Cipher'}
               </button>
             </div>
           </div>
+
+          {forgetNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="px-4 py-1.5 text-[11px] font-mono border-b text-rose-300"
+              style={{ background: 'rgba(244, 63, 94, 0.10)', borderColor: 'var(--fp-border)' }}
+            >
+              {forgetNotice}
+            </div>
+          )}
 
           {/* Group Inviter History-Visibility Controls */}
           {activeChannel.kind === 'GROUP' && inviteOpen && (

@@ -91,7 +91,7 @@ export const QuickMapChatDrawer: React.FC<QuickMapChatDrawerProps> = ({ onRouteT
   return (
     <aside
       aria-label={`Instant co-learn chat with ${peer.name}`}
-      className="fixed bottom-16 md:bottom-5 right-4 z-50 w-[340px] sm:w-[370px] rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
+      className="fixed inset-x-3 bottom-16 md:inset-x-auto md:bottom-5 md:right-4 z-50 md:w-[370px] rounded-2xl border shadow-2xl overflow-hidden flex flex-col"
       style={{
         background: isDark ? '#0a1024' : '#ffffff',
         borderColor: 'rgba(34, 211, 238, 0.45)',
@@ -120,9 +120,15 @@ export const QuickMapChatDrawer: React.FC<QuickMapChatDrawerProps> = ({ onRouteT
               {peer.name}{' '}
               <span className="font-mono font-normal opacity-75">({peer.floorId})</span>
             </div>
-            <div className="text-[10px] font-mono text-amber-400 truncate inline-flex items-center gap-1">
+            <div className="text-[10px] font-mono text-amber-400 truncate inline-flex items-center gap-1.5">
               <Sparkles className="h-2.5 w-2.5 shrink-0" />
               <span className="truncate">{quickChatPeer.sharedTopic}</span>
+              <span
+                className="inline-flex items-center gap-0.5 text-emerald-400 shrink-0"
+                title="Client-side AES-256-GCM encryption with ephemeral session key"
+              >
+                <Lock className="h-2.5 w-2.5" /> AES-256-GCM
+              </span>
             </div>
           </div>
         </div>
