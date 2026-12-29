@@ -237,12 +237,18 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
             </div>
             <div>
               <h2 className="font-display font-bold text-base">
-                {session.mode === 'AMPLIFY_AUTH' ? 'Amazon Cognito Account' : 'Sign In or Create Account'}
+                {session.mode === 'AMPLIFY_AUTH'
+                  ? gen3Ready
+                    ? 'Amplify Gen 3 Account'
+                    : 'Amazon Cognito Account'
+                  : 'Sign In or Create Account'}
               </h2>
               <p className="text-[11px] font-mono" style={{ color: 'var(--fp-text-muted)' }}>
-                {cognitoReady
-                  ? 'Amazon Cognito SRP Auth · ap-south-1'
-                  : 'Local Sandbox Mode · Live Cognito on Amplify'}
+                {gen3Ready
+                  ? 'AWS Amplify Gen 3 · Better Auth + Postgres 17 RLS'
+                  : cognitoReady
+                    ? 'Amazon Cognito SRP Auth · ap-south-1'
+                    : 'Local Sandbox Mode · Live Auth on Amplify'}
               </p>
             </div>
           </div>
