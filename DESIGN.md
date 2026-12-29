@@ -19,3 +19,27 @@ FloorPulse follows a strict, privacy-first visual language built for daily hybri
 - Tactile button press feedback (`:active { transform: scale(0.97); }`).
 - Respect `@media (prefers-reduced-motion: reduce)` across all animations and map transitions.
 - Every interactive control provides visible `:focus-visible` outlines for keyboard navigation (WASD / Arrow keys on the 3-floor map + `⌘K` Quick Jump).
+- Support `@media (forced-colors: active)` high-contrast mode and `aria-live="polite"` status announcements.
+
+## 4. Interaction State Diagrams
+
+### Presence & Geofence Wipe Lifecycle
+```mermaid
+stateDiagram-v2
+  [*] --> OptInOffCampus: Default (Zero Tracking)
+  OptInOffCampus --> ActiveOnCampus: User opts in + inside 180m campus
+  ActiveOnCampus --> QuietBreak: Toggle "Quiet Break" (ARIA live)
+  QuietBreak --> ActiveOnCampus: Resume Open Aura
+  ActiveOnCampus --> OffCampusWiped: Exit 180m / Leave Office / TTL Expires
+  OffCampusWiped --> [*]: desk_x=NULL, desk_y=NULL + SHA-256 Wipe Receipt
+```
+
+### Blind PBKDF2-SHA256 Co-Learner Handshake
+```mermaid
+stateDiagram-v2
+  [*] --> PrivateGoal: User selects goal (never sent raw)
+  PrivateGoal --> SaltedDigest: PBKDF2-SHA256 (100k iter + quarterly salt)
+  SaltedDigest --> AnonymousCount: Match found (identities hidden)
+  AnonymousCount --> MutualReveal: BOTH peers set open_to_collaborate=true
+  MutualReveal --> StudyPod: Open encrypted pod with inviter history cutoff
+```

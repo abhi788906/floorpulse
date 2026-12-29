@@ -34,6 +34,9 @@ jobs:
       - name: TypeScript typecheck & production build
         run: npm run build
 
+      - name: Verify JS bundle performance budget (<= 250 KB gzipped main entry)
+        run: node scripts/check_bundle_budget.mjs
+
       - name: Run FloorPulse DevSecOps static & privacy gate
         run: npm run gate
 
@@ -92,6 +95,20 @@ jobs:
           severity: 'HIGH,CRITICAL'
           exit-code: '1'
           ignore-unfixed: true
+
+  gitleaks-secret-scan:
+    name: Gitleaks Git History & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks secret scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   edge-headers-and-terraform-validate:
     name: Edge Security Headers & Terraform Validate

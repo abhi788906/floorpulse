@@ -445,6 +445,16 @@ export const OfficeMapCanvas: React.FC = () => {
 
       stopWalking();
       const steps = computed.path.slice(1);
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReducedMotion) {
+        updateDeskCoords(steps[steps.length - 1]);
+        setActiveWalkTarget(null);
+        if (onArrive) onArrive();
+        return;
+      }
       let idx = 0;
       setIsWalking(true);
       setActiveWalkTarget(target);
@@ -920,6 +930,35 @@ export const OfficeMapCanvas: React.FC = () => {
               {isWalking ? 'Walking along A* route...' : 'Click tile or use WASD / Arrows'}
             </span>
           </div>
+
+          {/* Screen-reader live aura announcement & semantic floor directory */}
+          <div className="sr-only" role="status" aria-live="polite">
+            Your current floor is {currentFloorMeta.label}. Your aura status is{' '}
+            {STATUS_META[selfStatus]?.label ?? selfStatus}.
+            {selfStatus === 'QUIET_RECHARGE'
+              ? ' Quiet Break enabled — colleagues are notified not to nudge.'
+              : ''}
+          </div>
+          <nav
+            aria-label={`${currentFloorMeta.label} accessible room and colleague directory`}
+            className="sr-only"
+          >
+            <ul>
+              {OFFICE_ROOMS.map((room) => (
+                <li key={`sr-room-${room.id}`}>{room.name}</li>
+              ))}
+              {filteredColleagues.map((col) => (
+                <li key={`sr-col-${col.id}`}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(col.id)}
+                  >
+                    {col.name} ({col.role}, status {STATUS_META[col.status]?.label ?? col.status})
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
 
           {/* Product-Grade Scandinavian Walnut / Light Oak Top-Down Office Canvas */}
           <div

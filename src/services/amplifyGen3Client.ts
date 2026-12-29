@@ -24,6 +24,13 @@ export interface Gen3PeerMatch {
   topic_hint: string;
 }
 
+export interface Gen3WipeReceipt {
+  receipt_id: string;
+  wiped_at: string;
+  rows_cleared: number;
+  receipt_sha256: string;
+}
+
 function getBackendConfig(): { url: string; key: string } {
   const env = import.meta.env as Record<string, string | undefined>;
   return {
@@ -98,12 +105,15 @@ export async function gen3UpsertPresence(payload: {
   desk_y: number | null;
   aura: string;
   in_campus: boolean;
+  ttl_minutes?: number;
+  custom_status?: string | null;
 }) {
   const client = getGen3Backend();
   if (!client) return { ok: false, error: 'Backend offline' };
   const user = await gen3GetSession();
   if (!user) return { ok: false, error: 'Not signed in' };
 
+  const ttlMinutes = Math.min(480, Math.max(30, payload.ttl_minutes ?? 120));
   const row = {
     owner_id: user.id,
     display_name: payload.display_name,
@@ -113,7 +123,10 @@ export async function gen3UpsertPresence(payload: {
     desk_y: payload.in_campus ? payload.desk_y : null,
     aura: payload.aura,
     in_campus: payload.in_campus,
-    expires_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+    ttl_minutes: ttlMinutes,
+    custom_status: payload.custom_status ? payload.custom_status.slice(0, 32) : null,
+    geofence_trust_mode: 'CLIENT_SELF_REPORTED',
+    expires_at: new Date(Date.now() + ttlMinutes * 60 * 1000).toISOString(),
     last_exit_at: payload.in_campus ? null : new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
@@ -121,6 +134,48 @@ export async function gen3UpsertPresence(payload: {
   const { error } = await client
     .from('employee_presence')
     .upsert(row, { onConflict: 'owner_id' });
+  return { ok: !error, error: error?.message };
+}
+
+export async function gen3WipePresenceWithReceipt(): Promise<{
+  ok: boolean;
+  receipt?: Gen3WipeReceipt;
+  error?: string;
+}> {
+  const client = getGen3Backend();
+  if (!client) return { ok: false, error: 'Backend offline' };
+  const { data, error } = await client.rpc('wipe_my_presence');
+  if (error) return { ok: false, error: error.message };
+  const first = Array.isArray(data) ? data[0] : data;
+  return { ok: true, receipt: first as Gen3WipeReceipt | undefined };
+}
+
+export async function gen3ForgetPodMessages(podId: string): Promise<{ ok: boolean; error?: string }> {
+  const client = getGen3Backend();
+  if (!client) return { ok: false, error: 'Backend offline' };
+  const user = await gen3GetSession();
+  if (!user) return { ok: false, error: 'Not signed in' };
+  const { error } = await client
+    .from('study_pod_messages')
+    .delete()
+    .eq('pod_id', podId)
+    .eq('sender_id', user.id);
+  return { ok: !error, error: error?.message };
+}
+
+export async function gen3LogSafetyAccess(
+  caseId: string,
+  action: 'VIEWED' | 'STATUS_UPDATED' | 'EXPORTED_FOR_IC',
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getGen3Backend();
+  if (!client) return { ok: false, error: 'Backend offline' };
+  const user = await gen3GetSession();
+  if (!user) return { ok: false, error: 'Not signed in' };
+  const { error } = await client.from('safety_audit_log').insert({
+    case_id: caseId,
+    actor_id: user.id,
+    action,
+  });
   return { ok: !error, error: error?.message };
 }
 

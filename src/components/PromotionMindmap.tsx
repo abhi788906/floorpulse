@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Circle, GitBranch, Plus } from 'lucide-react';
+import { Award, CheckCircle2, Circle, Download, GitBranch, Plus } from 'lucide-react';
 import {
   calculatePromotionReadiness,
   type KpiBranchId,
@@ -69,6 +69,25 @@ export const PromotionMindmap: React.FC = () => {
     setNewTitle('');
   };
 
+  const handleExportMindmap = () => {
+    const lines = [
+      `# FloorPulse Career Growth Map (Employee-Owned Export)`,
+      `Generated: ${new Date().toISOString()}`,
+      `Overall Milestone Progress: ${readinessPct}%`,
+      '',
+      ...milestones.map(
+        (m) => `- [${m.completed ? 'x' : ' '}] (${m.branchLabel}, weight ${m.weight}) ${m.title}`,
+      ),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'floorpulse-career-growth-map.md';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const visibleMilestones =
     selectedBranch === 'all'
       ? milestones
@@ -131,13 +150,25 @@ export const PromotionMindmap: React.FC = () => {
             <GitBranch className="h-4 w-4" style={{ color: 'var(--fp-cyan)' }} />
             <h2 className="font-display font-bold text-lg">Interactive Promotion Mindmap</h2>
           </div>
-          <span
-            className="inline-flex items-center gap-1.5 text-xs font-mono px-3 py-1 rounded-full"
-            style={{ background: 'var(--fp-accent-soft)', color: 'var(--fp-cyan)' }}
-          >
-            <Award className="h-3.5 w-3.5" />
-            Staff Readiness: <strong className="tabular-nums">{readinessPct}%</strong>
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportMindmap}
+              className="fp-btn inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border"
+              style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
+              title="Export your personal milestones as Markdown (employee-initiated only)"
+            >
+              <Download className="h-3.5 w-3.5 text-cyan-400" />
+              Export .md
+            </button>
+            <span
+              className="inline-flex items-center gap-1.5 text-xs font-mono px-3 py-1 rounded-full"
+              style={{ background: 'var(--fp-accent-soft)', color: 'var(--fp-cyan)' }}
+            >
+              <Award className="h-3.5 w-3.5" />
+              Milestone Progress: <strong className="tabular-nums">{readinessPct}%</strong>
+            </span>
+          </div>
         </div>
 
         <div

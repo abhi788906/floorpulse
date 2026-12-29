@@ -50,9 +50,19 @@ export const SafetyShieldPanel: React.FC = () => {
     updateSafetyReportStatus,
   } = useFloorPulse();
   const [category, setCategory] = useState<SafetyCategory>('HARASSMENT_OR_DISRESPECT');
+  const [jurisdiction, setJurisdiction] = useState<'IN_POSH' | 'US_EEOC' | 'EU_GDPR'>('IN_POSH');
   const [anonymous, setAnonymous] = useState(true);
   const [summary, setSummary] = useState('');
   const [receipt, setReceipt] = useState<SafetyReportReceipt | null>(null);
+
+  const jurisdictionCopy: Record<'IN_POSH' | 'US_EEOC' | 'EU_GDPR', string> = {
+    IN_POSH:
+      'India (PoSH Act 2013): Formal Internal Committee (IC) inquiries require submitting a signed written complaint directly to your IC within 3 months. Use this receipt as your timestamped confidential triage draft.',
+    US_EEOC:
+      'United States (EEOC / Title VII): FloorPulse provides confidential internal triage and non-retaliation audit logging; it does not replace formal HR/EEOC filing deadlines.',
+    EU_GDPR:
+      'EU / UK (GDPR Art. 6 & 9 + Whistleblowing Directive): Case metadata is minimized, isolated via PostgreSQL 17 RLS, and scheduled for purge 90 days after final resolution.',
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,11 +134,9 @@ export const SafetyShieldPanel: React.FC = () => {
               </div>
             </div>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
-              Your report is isolated under strict Cognito JWT owner + EthicsDesk group controls.
-              Note: under statutory workplace laws (such as India&apos;s PoSH Act), formal Internal
-              Committee (IC) inquiries require submitting a signed complaint directly to your
-              organization&apos;s IC — use this receipt as your confidential draft &amp; timestamped
-              triage record.
+              {jurisdictionCopy[jurisdiction]} Resolved cases follow a 90-day post-resolution
+              retention policy, and every EthicsDesk access is recorded in an append-only
+              <code className="font-mono"> safety_audit_log</code>.
             </p>
             <button
               type="button"
@@ -209,6 +217,36 @@ export const SafetyShieldPanel: React.FC = () => {
               />
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span style={{ color: 'var(--fp-text-muted)' }}>Jurisdiction guidance:</span>
+              <div className="inline-flex gap-1">
+                {(
+                  [
+                    ['IN_POSH', 'India (PoSH)'],
+                    ['US_EEOC', 'US (EEOC)'],
+                    ['EU_GDPR', 'EU/UK (GDPR)'],
+                  ] as const
+                ).map(([code, label]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setJurisdiction(code)}
+                    className="fp-btn px-2 py-0.5 rounded-md border font-mono"
+                    style={{
+                      background: jurisdiction === code ? 'var(--fp-accent-soft)' : 'transparent',
+                      borderColor: jurisdiction === code ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                      color: jurisdiction === code ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
+              {jurisdictionCopy[jurisdiction]}
+            </p>
+
             <button
               type="submit"
               className="fp-btn fp-pill-cta w-full py-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
@@ -229,13 +267,15 @@ export const SafetyShieldPanel: React.FC = () => {
           </div>
           <ul className="space-y-2 text-xs leading-relaxed" style={{ color: 'var(--fp-text-muted)' }}>
             <li>
-              &bull; <strong style={{ color: 'var(--fp-text)' }}>Owner-Scoped Amplify Auth:</strong>{' '}
-              <code>SafetyReport</code> records enforce <code>allow.owner()</code> in AWS AppSync
-              &amp; DynamoDB — peers and floor managers cannot query them.
+              &bull; <strong style={{ color: 'var(--fp-text)' }}>PostgreSQL 17 Kernel RLS:</strong>{' '}
+              <code>public.safety_reports</code> restricts reads to <code>owner_id = auth.uid()</code>{' '}
+              and verified <code>ethics_desk_reviewers</code> — peers and floor managers receive 0 rows.
             </li>
             <li>
-              &bull; <strong style={{ color: 'var(--fp-text)' }}>Zero Retaliation Audit Trail:</strong>{' '}
-              Case IDs let you track resolution without revealing your identity.
+              &bull; <strong style={{ color: 'var(--fp-text)' }}>Append-Only Access Audit &amp; 90-Day Retention:</strong>{' '}
+              Every EthicsDesk inspection logs to <code>safety_audit_log</code>; resolved cases are
+              purged after 90 days. Note: authenticated sessions prevent spam while stripping
+              display names from exported case views.
             </li>
             <li>
               &bull; <strong style={{ color: 'var(--fp-text)' }}>Zero Off-Campus Tracking:</strong>{' '}

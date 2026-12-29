@@ -3,12 +3,25 @@ import { ensureAmplifyAuthConfigured, isCognitoConfigured } from './cognitoAuth'
 import type { FloorId } from '../data/officeFloorplan';
 import type { BeaconKind } from '../engine/commuteAndBeacons';
 
+import { isAmplifyGen3Configured } from './amplifyGen3Client';
+
 const API_BASE_URL = ((import.meta.env?.VITE_API_BASE_URL as string | undefined) ?? '').replace(
   /\/+$/,
   '',
 );
+const LEGACY_APIGW_OPT_IN =
+  ((import.meta.env?.VITE_ENABLE_LEGACY_APIGW as string | undefined) ?? '').toLowerCase() ===
+  'true';
 
+/**
+ * Single-source-of-truth guard: when AWS Amplify Gen 3 (PostgreSQL 17 + Better Auth)
+ * is configured, the legacy API Gateway / DynamoDB path is disabled by default to
+ * eliminate dual-write consistency risks unless explicitly opted in.
+ */
 export function isCloudApiConfigured(): boolean {
+  if (isAmplifyGen3Configured() && !LEGACY_APIGW_OPT_IN) {
+    return false;
+  }
   return API_BASE_URL.startsWith('https://') || API_BASE_URL.startsWith('http://127.0.0.1');
 }
 
