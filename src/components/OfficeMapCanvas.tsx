@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
+  Award,
   Bell,
+  BookOpen,
+  Bot,
   Building2,
   Car,
   CheckCircle2,
@@ -14,6 +17,7 @@ import {
   MapPin,
   MessageSquare,
   Navigation,
+  Palette,
   Search,
   Send,
   ShieldCheck,
@@ -23,6 +27,16 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import {
+  askReceptionGuideNpc,
+  AVATAR_OUTFIT_COLORS,
+  COMPANION_CATALOG,
+  computeCollectiveAchievements,
+  computeCompanionStage,
+  COOPERATIVE_GUILDS,
+  searchKnowledgeLibrary,
+  type CompanionSpecies,
+} from '../engine/workplaceRpg';
 import {
   computeTeamPlantStage,
   createDeskStickyNote,
@@ -313,8 +327,32 @@ export const OfficeMapCanvas: React.FC = () => {
   const [silentKnocks, setSilentKnocks] = useState<SilentKnock[]>([]);
   const [collectiveHelps, setCollectiveHelps] = useState(2);
 
+  // FloorPulse 2.0 Cooperative Workplace RPG state (100% opt-in, zero individual leaderboards)
+  const [rpgPanel, setRpgPanel] = useState<'NONE' | 'NPC' | 'LIBRARY' | 'AVATAR'>('NONE');
+  const [npcQuestion, setNpcQuestion] = useState('');
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [companionSpecies, setCompanionSpecies] = useState<CompanionSpecies>('KODA_OWL');
+  const [outfitColor, setOutfitColor] = useState<string>(AVATAR_OUTFIT_COLORS[0].hex);
+  const [selectedGuildId, setSelectedGuildId] = useState<string>(COOPERATIVE_GUILDS[0].id);
+  const [visitedRooms, setVisitedRooms] = useState<string[]>(['cloud-sec']);
+
   const teamPlant = useMemo(() => computeTeamPlantStage(collectiveHelps), [collectiveHelps]);
+  const companion = COMPANION_CATALOG[companionSpecies];
+  const companionStage = useMemo(() => computeCompanionStage(collectiveHelps), [collectiveHelps]);
+  const npcReply = useMemo(() => askReceptionGuideNpc(npcQuestion), [npcQuestion]);
+  const libraryResults = useMemo(() => searchKnowledgeLibrary(libraryQuery), [libraryQuery]);
+  const activeGuild = COOPERATIVE_GUILDS.find((g) => g.id === selectedGuildId) ?? COOPERATIVE_GUILDS[0];
   const activeHelpFlag = isHelpFlagActive(helpFlag) ? helpFlag : null;
+  const collectiveAchievements = useMemo(
+    () =>
+      computeCollectiveAchievements({
+        visitedRoomsCount: visitedRooms.length,
+        collectiveHelps,
+        hasActiveHelpFlag: Boolean(activeHelpFlag),
+        stickyNotesCount: stickyNotes.length,
+      }),
+    [visitedRooms.length, collectiveHelps, activeHelpFlag, stickyNotes.length],
+  );
 
   const liveColleagues = useMemo(() => {
     const base = INITIAL_COLLEAGUES.map((c) =>
@@ -372,6 +410,23 @@ export const OfficeMapCanvas: React.FC = () => {
     geofence.deskCoords !== null &&
     geofence.deskCoords.x === ELEVATOR_POINT.x &&
     (geofence.deskCoords.y === 6 || geofence.deskCoords.y === 7);
+
+  // Track explored rooms locally for personal Campus Explorer journal (never sent to managers)
+  useEffect(() => {
+    if (!geofence.monitoringActive || !geofence.deskCoords || activeFloor !== userFloor) return;
+    const { x, y } = geofence.deskCoords;
+    const room = OFFICE_ROOMS.find(
+      (r) =>
+        r.floorId === userFloor &&
+        x >= r.bounds.x &&
+        x < r.bounds.x + r.bounds.w &&
+        y >= r.bounds.y &&
+        y < r.bounds.y + r.bounds.h,
+    );
+    if (room) {
+      setVisitedRooms((prev) => (prev.includes(room.id) ? prev : [...prev, room.id]));
+    }
+  }, [geofence.monitoringActive, geofence.deskCoords, activeFloor, userFloor]);
 
   // Detect if avatar is standing inside an interactive room portal (e.g., Career Lounge -> KPI Board)
   const currentRoomPortal = useMemo(() => {
@@ -900,8 +955,274 @@ export const OfficeMapCanvas: React.FC = () => {
               <Sprout className="h-3.5 w-3.5" />
               {teamPlant.label} &middot; {teamPlant.collectiveHelps} helps
             </span>
+
+            {/* FloorPulse 2.0 RPG Popovers: Reception Guide NPC, Knowledge Library, Avatar & Guild */}
+            {(
+              [
+                ['NPC', 'Guide NPC', <Bot key="npc" className="h-3.5 w-3.5 text-cyan-400" />],
+                ['LIBRARY', 'Runbooks', <BookOpen key="lib" className="h-3.5 w-3.5 text-indigo-400" />],
+                ['AVATAR', 'Avatar & Guild', <Palette key="av" className="h-3.5 w-3.5 text-amber-400" />],
+              ] as const
+            ).map(([panelId, label, icon]) => (
+              <button
+                key={panelId}
+                type="button"
+                onClick={() => setRpgPanel((cur) => (cur === panelId ? 'NONE' : panelId))}
+                className="fp-btn px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5"
+                style={{
+                  background: rpgPanel === panelId ? 'var(--fp-accent-soft)' : 'transparent',
+                  borderColor: rpgPanel === panelId ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                  color: rpgPanel === panelId ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                }}
+              >
+                {icon}
+                {label}
+              </button>
+            ))}
           </div>
         </div>
+
+        {/* FloorPulse 2.0 Panel 1: Zero-Cost Reception Guide NPC */}
+        {rpgPanel === 'NPC' && (
+          <div
+            className="pt-3 border-t space-y-2.5 text-xs"
+            style={{ borderColor: 'var(--fp-border)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="inline-flex items-center gap-1.5" style={{ color: 'var(--fp-cyan)' }}>
+                <Bot className="h-4 w-4" />
+                Reception Guide NPC (Zero-Cost · Zero Private PII)
+              </strong>
+              <div className="flex flex-wrap gap-1.5">
+                {['Where do I go for a laptop?', 'Who can help with IAM?', 'Safe cab bay?', 'How does wipe work?'].map(
+                  (preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setNpcQuestion(preset)}
+                      className="fp-btn px-2 py-0.5 rounded-md border text-[11px]"
+                      style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
+                    >
+                      {preset}
+                    </button>
+                  ),
+                )}
+              </div>
+            </div>
+            <input
+              type="text"
+              value={npcQuestion}
+              onChange={(e) => setNpcQuestion(e.target.value)}
+              placeholder="Ask the Reception Guide anything about floors, laptops, IAM, payroll, or privacy..."
+              aria-label="Ask Reception Guide NPC"
+              className="w-full px-3 py-2 rounded-lg border outline-none"
+              style={{
+                background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                borderColor: 'var(--fp-border)',
+                color: 'var(--fp-text)',
+              }}
+            />
+            <div
+              className="p-3 rounded-xl border flex flex-wrap items-center justify-between gap-3"
+              style={{ background: 'var(--fp-accent-soft)', borderColor: 'rgba(56, 189, 248, 0.35)' }}
+            >
+              <span style={{ color: 'var(--fp-text)' }}>{npcReply.answer}</span>
+              {npcReply.targetFloor && npcReply.targetCoords && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (npcReply.targetColleagueId) setSelectedId(npcReply.targetColleagueId);
+                    setActiveFloor(npcReply.targetFloor!);
+                    if (npcReply.targetFloor === userFloor) {
+                      walkToPoint(npcReply.targetCoords!);
+                    } else {
+                      rideElevatorToFloor(npcReply.targetFloor!, npcReply.targetCoords!);
+                    }
+                    setRpgPanel('NONE');
+                  }}
+                  className="fp-btn fp-pill-cta px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0"
+                >
+                  {npcReply.actionLabel ?? 'Route Me There'} &rarr;
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* FloorPulse 2.0 Panel 2: Campus Knowledge Library & Runbook Shelf */}
+        {rpgPanel === 'LIBRARY' && (
+          <div
+            className="pt-3 border-t space-y-2.5 text-xs"
+            style={{ borderColor: 'var(--fp-border)' }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="inline-flex items-center gap-1.5 text-indigo-300">
+                <BookOpen className="h-4 w-4" />
+                Campus Knowledge Library &amp; Runbooks
+              </strong>
+              <input
+                type="search"
+                value={libraryQuery}
+                onChange={(e) => setLibraryQuery(e.target.value)}
+                placeholder="Filter runbooks (IAM, RLS, payroll, incident)..."
+                aria-label="Filter campus knowledge library"
+                className="px-3 py-1 rounded-lg border outline-none text-xs"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                  borderColor: 'var(--fp-border)',
+                  color: 'var(--fp-text)',
+                }}
+              />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              {libraryResults.map((kb) => (
+                <div
+                  key={kb.id}
+                  className="p-3 rounded-xl border flex flex-col justify-between gap-2"
+                  style={{ borderColor: 'var(--fp-border)' }}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold" style={{ color: 'var(--fp-text)' }}>
+                        {kb.title}
+                      </span>
+                      <span className="font-mono text-[10px] text-cyan-400 shrink-0">
+                        {kb.floorId}
+                      </span>
+                    </div>
+                    <p className="text-[11px] mt-1" style={{ color: 'var(--fp-text-muted)' }}>
+                      {kb.summary}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--fp-text-muted)' }}>
+                      Owner: {kb.ownerName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = liveColleagues.find((c) => c.id === kb.ownerId);
+                        if (target) {
+                          setSelectedId(target.id);
+                          setActiveFloor(target.floorId);
+                          if (target.floorId === userFloor) {
+                            walkToPoint(target.coords);
+                          } else {
+                            rideElevatorToFloor(target.floorId, target.coords);
+                          }
+                        }
+                        setRpgPanel('NONE');
+                      }}
+                      className="fp-btn text-[11px] font-semibold text-cyan-400 underline"
+                    >
+                      Walk to Owner &rarr;
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* FloorPulse 2.0 Panel 3: Avatar Outfit, Companion Pet, Guild & Collective Achievements */}
+        {rpgPanel === 'AVATAR' && (
+          <div
+            className="pt-3 border-t grid md:grid-cols-3 gap-4 text-xs"
+            style={{ borderColor: 'var(--fp-border)' }}
+          >
+            <div className="space-y-2">
+              <div className="font-semibold" style={{ color: 'var(--fp-text)' }}>
+                Avatar Outfit &amp; Companion ({companion.name} · {companionStage.label})
+              </div>
+              <div className="flex items-center gap-1.5">
+                {AVATAR_OUTFIT_COLORS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    aria-label={`Outfit color ${c.label}`}
+                    onClick={() => setOutfitColor(c.hex)}
+                    className="h-6 w-6 rounded-full border-2"
+                    style={{
+                      background: c.hex,
+                      borderColor: outfitColor === c.hex ? '#ffffff' : 'transparent',
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {(Object.keys(COMPANION_CATALOG) as CompanionSpecies[]).map((sp) => {
+                  const prof = COMPANION_CATALOG[sp];
+                  return (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => setCompanionSpecies(sp)}
+                      className="fp-btn px-2.5 py-1 rounded-lg border text-[11px] font-semibold"
+                      style={{
+                        background: companionSpecies === sp ? 'var(--fp-accent-soft)' : 'transparent',
+                        borderColor: companionSpecies === sp ? prof.accent : 'var(--fp-border)',
+                        color: companionSpecies === sp ? prof.accent : 'var(--fp-text-muted)',
+                      }}
+                    >
+                      {prof.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                {companion.tagline}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-semibold" style={{ color: 'var(--fp-text)' }}>
+                Cooperative Guild ({activeGuild.name})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {COOPERATIVE_GUILDS.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setSelectedGuildId(g.id)}
+                    className="fp-btn px-2.5 py-1 rounded-lg border text-[11px]"
+                    style={{
+                      background: selectedGuildId === g.id ? 'var(--fp-accent-soft)' : 'transparent',
+                      borderColor: selectedGuildId === g.id ? g.crestColor : 'var(--fp-border)',
+                      color: selectedGuildId === g.id ? g.crestColor : 'var(--fp-text-muted)',
+                    }}
+                  >
+                    {g.name.replace(' Guild', '')}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                Motto: &ldquo;{activeGuild.motto}&rdquo; &middot; Rooms explored:{' '}
+                <strong className="font-mono tabular-nums">{visitedRooms.length}/12</strong>
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-semibold inline-flex items-center gap-1.5" style={{ color: 'var(--fp-text)' }}>
+                <Award className="h-3.5 w-3.5 text-amber-400" />
+                Collective Milestones (No Rankings)
+              </div>
+              <div className="space-y-1">
+                {collectiveAchievements.map((ach) => (
+                  <div
+                    key={ach.id}
+                    className="flex items-center justify-between gap-2 text-[11px]"
+                    style={{ color: ach.unlocked ? '#34d399' : 'var(--fp-text-muted)' }}
+                  >
+                    <span>
+                      {ach.unlocked ? '✓' : '○'} {ach.title}
+                    </span>
+                    <span className="font-mono text-[10px] opacity-80">{ach.requirement}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Ephemeral Help Flag Popover Form */}
         {helpFlagOpen && (
@@ -1674,11 +1995,39 @@ export const OfficeMapCanvas: React.FC = () => {
                       cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
                       cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
                       label={`You · ${STATUS_META[selfStatus].label.split(' ')[0]}`}
-                      shirtColor={STATUS_META[selfStatus].color}
+                      shirtColor={selfStatus === 'OPEN' ? outfitColor : STATUS_META[selfStatus].color}
                       hairColor="#0f172a"
                       statusColor={STATUS_META[selfStatus].color}
                       isSelf
                     />
+                    {/* Original Workplace Companion Pet floating beside your avatar */}
+                    <g
+                      transform={`translate(${geofence.deskCoords.x * TILE_PX + TILE_PX / 2 + 18}, ${
+                        geofence.deskCoords.y * TILE_PX + TILE_PX / 2 + 8
+                      })`}
+                    >
+                      <circle
+                        cx="0"
+                        cy="0"
+                        r="7"
+                        fill={companion.accent}
+                        stroke="#050814"
+                        strokeWidth="1.2"
+                      />
+                      <circle cx="-2.2" cy="-1.2" r="1.1" fill="#050814" />
+                      <circle cx="2.2" cy="-1.2" r="1.1" fill="#050814" />
+                      <text
+                        x="0"
+                        y="14"
+                        textAnchor="middle"
+                        fill={companion.accent}
+                        fontSize="7"
+                        fontWeight="700"
+                        fontFamily="JetBrains Mono, monospace"
+                      >
+                        {companion.name}
+                      </text>
+                    </g>
                     {activeHelpFlag && (
                       <g
                         transform={`translate(${geofence.deskCoords.x * TILE_PX + TILE_PX / 2}, ${
