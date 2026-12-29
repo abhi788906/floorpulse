@@ -29,33 +29,46 @@
 
 ---
 
-## Live AWS Serverless Architecture vs. Guest Sandbox
+## Canonical Production Architecture (Single Source of Truth)
 
-| Layer | Status | Implementation |
+FloorPulse runs on **AWS Amplify Gen 3 (`us-east-1`)** as its sole canonical production backend ([ADR-0001](./docs/adr/0001-amplify-gen3-single-source-of-truth.md)). The table below explicitly distinguishes live AWS production controls, browser-side safeguards, sandbox previews, and roadmap items:
+
+| Layer | Boundary | Implementation |
 |---|---|---|
-| **Web Hosting & Edge Security** | **Live on AWS** | Standalone Terraform `aws_amplify_app` (`dofwsur3zv69d`, `ap-south-1`) with HSTS, `X-Frame-Options: DENY`, strict `object-src 'none'` CSP, and **0 GitHub deploy keys**. |
-| **Authentication & RBAC** | **Live on AWS** | Amazon Cognito User Pool (`ap-south-1_U4ucPSeHH`), SRP-only SPA client (`ALLOW_USER_SRP_AUTH`, `prevent_user_existence_errors = ENABLED`), 6-digit email verification, and `EthicsDesk` RBAC group. |
-| **Serverless API & Auth Edge** | **Live on AWS** | Amazon API Gateway HTTP API (`uppdda2zj2.execute-api.ap-south-1.amazonaws.com`) with native Cognito JWT Authorizer + zero-dependency Node.js 20 Lambda (`backend/lambda/index.mjs`). |
-| **Serverless Persistence** | **Live on AWS** | Amazon DynamoDB On-Demand (`floorpulse-prod-workspace`, `PAY_PER_REQUEST`, SSE encrypted, PITR enabled, automatic TTL expiry on beacons/presence/commute). |
-| **Client-Side Payload Encryption** | **Live in Browser** | Web Crypto `AES-256-GCM` per-session payload encryption (server `POST /chat` accepts `iv` + `ciphertext` only; multi-device key exchange is a roadmap item). |
-| **Directory & App Connectors** | **Sandbox Preview** | Pre-populated sample campus directory and clearly labeled **Demo Connectors** for Slack, Microsoft Teams, Jira, and GitHub so reviewers can test flows immediately. |
+| **Web Hosting, HTTPS & Edge WAF** | **Live on AWS (Gen 3)** | `https://floorpulse.amplify.app` (`amplify.jsonc`) with AWS Managed WAF, strict `object-src 'none'` CSP whitelisting `*.amplify.app` / `*.backend.amplify.app`, and `0` GitHub deploy keys. |
+| **Authentication & Sessions** | **Live on AWS (Gen 3)** | AWS Amplify Gen 3 **Better Auth** (`emailAndPassword`), 1-Click Judge Demo accounts (`Arjun` & `Priya`), and automatic session hydration. |
+| **Database & Kernel Privacy** | **Live on AWS (Gen 3)** | Managed **Aurora PostgreSQL 17 Serverless** (`maxBackendCapacityUnits: 1`, Basic Free Plan) with **20+ Row-Level Security (RLS) policies**, `CHECK (in_campus = true OR (desk_x IS NULL AND desk_y IS NULL))`, `wipe_my_presence()` cryptographic receipt RPC, `find_mutual_colearners()` double opt-in RPC, and append-only `safety_audit_log`. |
+| **Geofence & Blind Hashing** | **Browser Safeguard + DB Enforcement** | 180m Haversine GPS trigger (explicitly a client-side UX safeguard, not a security boundary — server-side Postgres RLS TTL enforces expiry, [ADR-0002](./docs/adr/0002-client-geofence-vs-server-rls.md)) + Web Crypto **PBKDF2-HMAC-SHA256** (100k iterations, quarterly epoch salt, [ADR-0003](./docs/adr/0003-pbkdf2-blind-kpi-matchmaking.md)). |
+| **Chat Payload Encryption** | **Browser Per-Session** | Web Crypto `AES-256-GCM` per-session payload encryption (`0` plaintext stored in `localStorage`). Multi-device ECDH key distribution is a documented roadmap item ([ENTERPRISE_ROADMAP.md](./docs/ENTERPRISE_ROADMAP.md)). |
+| **Directory & App Connectors** | **Sandbox / Simulated Demo** | Pre-populated sample campus directory and clearly labeled **`SIMULATED DEMO`** Slack, Teams, and Jira connectors so reviewers can explore workflows immediately. |
+| **Optional Enterprise IaC** | **Reference Template** | `terraform/` provides an optional VPC/API Gateway reference template validated by Checkov & `terraform validate` in CI (disabled at runtime when Amplify Gen 3 is configured). |
 
 ---
 
-## Core Modules
+## Exact Privacy & Anonymity Boundaries
 
-1. **Minimalist Product Homepage (`HomeLandingPage.tsx`):** Clean single-focus entry with prominent **Open 3-Floor Map** and **Sign In with Cognito** CTAs, `0 Bytes / HTTP 401 / $0/mo` proof strip, and 4-tile quick jump.
-2. **Playable 3-Floor Campus, 17 Interactive Rooms & Strategy 1:1 (`OfficeMapCanvas.tsx`, `pathfinding.ts`):** Floors 1, 4 & 5 connected by an interactive `LIFT F1-F5` core, WASD/Arrow-key and click-to-walk A\* animation, contextual in-game portals for every room (Career Lounge → KPI Mindmap, Strategy Room → live Manager 1:1 moving Meera onto F5, Wellness Room → Quiet Recharge, Townhall → Event Beacon, Safe Cab Bay → Commute), and **`Quiet Break (No Chat)`** (`QUIET_RECHARGE`) aura that blocks walk-over nudges.
-3. **Zero-Disclosure Blind KPI Matchmaking (`kpiMatcher.ts`, `QuickMapChatDrawer.tsx`):** Hashes private learning goals client-side with Web Crypto `SHA-256`; enforces strict double opt-in before revealing glowing `CO-LEARN` halos on the map, with 1-click floating chatbox and Study Pod group join.
-4. **Opt-In Smart Shift & Geofence Auto-Wipe (`attendanceSession.ts`, `geofence.ts`, `SmartShiftBanner.tsx`):** Auto check-in on campus entry, employee-controlled punch-out, midnight auto-reconcile using exact `lastCampusExitIso` (zero off-campus coordinates stored), and `DELETE /presence` DynamoDB wipe receipt.
-5. **Client-Encrypted Chat, Inviter-Controlled Group History & Demo Connectors (`TeamChatPanel.tsx`, `JiraIntegrationsHub.tsx`):** Browser-native Web Crypto `AES-256-GCM` payloads (zero plaintext in `localStorage`), Busy/Quiet chat banners, inviter-controlled group history visibility (`From now only`, `Last 24h`, `All history`, `Custom date/time` + live `Preview as <Invitee>`), and clearly labeled `demo://` Slack/Teams/Jira connectors.
-6. **Privacy-First Focus Coach, Self-Tracked Career Mindmap & Safety Shield (`FocusCoachPanel.tsx`, `PromotionMindmap.tsx`, `SafetyShieldModal.tsx`, `LiveAmplifyArchitecture.tsx`):** Employee-owned 25m/45m/60m Focus Sessions + Distraction Shield (zero keystrokes/screenshots, 1-click Export/Wipe), self-tracked SVG career milestones, anonymous-by-default `FP-SAFE-XXXX` safety reporting (`Cognito JWT` + `EthicsDesk` group), and live **`GET /safety -> HTTP 401`** drills.
+| Data / Workflow | Colleagues & Floor Managers | EthicsDesk Reviewers | Platform Auth / DB |
+|---|---|---|---|
+| **Off-Campus Presence** | `0` rows returned (Postgres RLS + `desk_x/y = NULL`) | `0` rows returned | Auto-wiped via `wipe_my_presence()` + SHA-256 receipt + configurable TTL (`30–480m`) |
+| **Private Learning Goals** | `0` rows on direct query; mutual reveal **only** when both opt in | `0` rows returned | Stored only as versioned PBKDF2-HMAC-SHA256 digests (`v2`) |
+| **Safety Shield Reports** | `0` rows returned (anonymous to colleagues & managers) | Pseudonymous triage; every read/update logged in `safety_audit_log`; 90-day post-resolution purge | Authenticated Better Auth session prevents spam & enforces `owner_id` RLS ([ADR-0004](./docs/adr/0004-safety-vault-audit-and-anonymity.md)) |
+| **Focus & Career Mindmap** | `0` individual visibility (employee-owned; Markdown export is user-initiated) | No access | Never used for automated promotion, ranking, or appraisal |
+
+---
+
+## Core Experience (Focused on Privacy-First Workplace Coordination)
+
+1. **Interactive 3-Floor Campus Map (`OfficeMapCanvas.tsx`, `pathfinding.ts`):** Floors 1, 4 & 5 connected by an interactive elevator core, WASD/Arrow-key + click-to-walk cached A\* routing, screen-reader landmark parity, `prefers-reduced-motion` support, and **`Quiet Break`** (`QUIET_RECHARGE`) aura that blocks walk-over nudges.
+2. **Zero-Disclosure Blind Co-Learner Matching (`kpiMatcher.ts`, `QuickMapChatDrawer.tsx`):** Derives PBKDF2-SHA256 digests client-side; reveals glowing `CO-LEARN` halos only on mutual double opt-in via PostgreSQL 17 `find_mutual_colearners()`.
+3. **Opt-In Presence, Cryptographic Wipe Receipt & Smart Shift (`PrivacyGeofenceBar.tsx`, `attendanceSession.ts`):** Configurable TTL (`60m / 120m / 240m`), 1-click **Leave Office (Auto-Wipe)** invoking `public.wipe_my_presence()` for a copyable `WIPE-...` SHA-256 receipt, and midnight auto-reconcile using exact campus exit time.
+4. **Client-Encrypted Study Pods & Inviter-Controlled History (`TeamChatPanel.tsx`):** `AES-256-GCM · Session Key` payloads, PostgreSQL RLS-enforced inviter history cutoffs (`From now only`, `Last 24h`, `All history`), and 1-click **Forget** hard-delete (`pod_messages_delete_own`).
+5. **Voluntary Safe Commute, Employee-Owned Career Mindmap & Safety Shield (`SafeCommuteDrawer.tsx`, `PromotionMindmap.tsx`, `SafetyShieldModal.tsx`):** Opt-in journey check-in, self-tracked SVG milestones with `.md` export, jurisdiction-aware safety triage (India PoSH / US EEOC / EU GDPR), and live **PostgreSQL 17 RLS Drills** (`LiveAmplifyArchitecture.tsx`).
 
 ---
 
 ## AWS Agent Toolkit (`aws-amplify` Skill)
 
-Built with the official `aws-amplify` skill installed via the AWS Agent Toolkit:
+Built with the official `aws-amplify` skill installed via the AWS Agent Toolkit ([docs/agent-toolkit-proof.md](./docs/agent-toolkit-proof.md)):
 
 ```bash
 aws agent-toolkit --region us-east-1 search-skills --search-query amplify
@@ -64,30 +77,35 @@ aws agent-toolkit --region us-east-1 add-skill --skill-name aws-amplify
 
 ---
 
-## Local Development, Testing & Zero-Key Deploy
+## Local Development, Verification & Deploy
 
 ```bash
 npm ci
-npm run test             # 53 Vitest unit, contract & fault-injection tests (10 suites)
-npm run build            # TypeScript strict check + Vite code-split production build
-npm run gate             # 10-check static security & privacy gate
-npm run dev              # Local dev server (http://127.0.0.1:4174)
-npm run deploy:devsecops # Pre-Gate -> Terraform Apply -> Amplify Zip Upload -> Live /health (200), /safety (401) & /workspace (401) Audit
+npm run test                        # 55 Vitest unit, contract & fault-injection tests (10 suites)
+npm run build                       # TypeScript strict check + Vite code-split build
+node scripts/check_bundle_budget.mjs # Enforces <= 250 KB gzipped main entry chunk (currently 43.0 KB)
+npm run gate                        # 10-check static security & privacy gate
+npm run dev                         # Local dev server (http://127.0.0.1:4174)
+aws amplifygen3 deploy -e production --region us-east-1
 ```
 
 ---
 
-## Pre- & Post-Merge DevSecOps CI (5/5 Green · Protected `main` Branch)
+## Pre- & Post-Merge DevSecOps & E2E CI (7/7 Green · Protected `main` Branch)
 
-Branch protection on `main` blocks direct pushes, force-pushes, and branch deletion (`enforce_admins: true`). Every PR runs `.github/workflows/devsecops.yml`:
-1. **Checkov** (Terraform IaC audit)
-2. **Semgrep** (TypeScript, React & OWASP SAST)
-3. **Trivy** (Vulnerabilities, IaC & Secrets)
-4. **Edge Security Headers & `terraform validate`**
-5. **Vitest (`49/49`) + `tsc && vite build` + `devsecops_gate.sh` + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
+Branch protection on `main` blocks direct pushes, force-pushes, and branch deletion (`enforce_admins: true`). Every PR runs `.github/workflows/devsecops.yml` and `.github/workflows/e2e-a11y.yml`:
+1. **Vitest (`55/55`) + TypeScript Build + Bundle Budget (`43.0 KB` gzipped) + DevSecOps Gate (`10/10`) + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
+2. **Playwright Real-Browser E2E + `@axe-core/playwright` WCAG 2.1 AA** (`tests/e2e/run-e2e.mjs` — verifies persona sign-in closes modal, off-campus wipe stores `0` desk coord bytes in `localStorage`, and `0` critical a11y violations)
+3. **Checkov** (Terraform IaC audit)
+4. **Semgrep** (TypeScript, React & OWASP SAST)
+5. **Trivy** (Vulnerabilities, IaC & Secrets)
+6. **Gitleaks** (Git history & secret scanning)
+7. **Edge Security Headers & `terraform validate`**
+- Plus **7/7 Live PostgreSQL 17 Kernel RLS Proofs** verified against production via `tests/rls/verify-rls.mjs`.
 
 ---
 
-## Free Tier Cost Profile (Within AWS Free Tier Limits)
+## Transparent Cost Profile (Free Tier → Enterprise Scale)
 
-- **AWS Amplify Hosting + Amazon Cognito (50k MAU) + API Gateway HTTP API (1M calls) + Lambda (1M reqs) + DynamoDB On-Demand (`PAY_PER_REQUEST`, 25 GB):** `$0.00/mo` idle within AWS Free Tier limits.
+- **Pilot / Hackathon (≤ 50 users, AWS Amplify Gen 3 Basic Free Plan, `maxBackendCapacityUnits: 1`):** **`$0.00/mo`** (AWS auto-pauses the backend instead of billing surprise overages if monthly free limits are reached; `.github/workflows/amplify-keepalive.yml` keeps the demo warm during judging).
+- **Mid-Scale & Enterprise Projections:** See [docs/COST_PROJECTION.md](./docs/COST_PROJECTION.md) (`~$68–$125/mo` for 500 users · `~$230–$405/mo` for 2,000 users).
