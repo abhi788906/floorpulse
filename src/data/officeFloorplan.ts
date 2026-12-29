@@ -339,7 +339,7 @@ export const INITIAL_COLLEAGUES: ColleaguePin[] = [
     roomId: 'cloud-sec',
     coords: { x: 2, y: 3 },
     status: 'OPEN',
-    statusNote: 'Happy to review IAM least-privilege & Amplify Gen 2 schemas',
+    statusNote: 'Happy to review IAM least-privilege & Amplify Gen 3 Postgres RLS schemas',
     skills: ['AWS IAM', 'Terraform', 'Amplify', 'Security'],
     avatarGradient: ['#06b6d4', '#0284c7'],
   },

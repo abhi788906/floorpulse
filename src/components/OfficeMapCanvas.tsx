@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
+  Bell,
   Building2,
   Car,
   CheckCircle2,
   Coffee,
   Cookie,
+  Flag,
   Footprints,
   Keyboard,
   Layers,
@@ -16,8 +18,24 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Sprout,
+  StickyNote,
   WifiOff,
+  X,
 } from 'lucide-react';
+import {
+  computeTeamPlantStage,
+  createDeskStickyNote,
+  createHelpFlag,
+  createSilentKnock,
+  findAvailableHelpers,
+  formatHelpFlagRemaining,
+  getActiveNotesForColleague,
+  isHelpFlagActive,
+  type DeskStickyNote,
+  type EphemeralHelpFlag,
+  type SilentKnock,
+} from '../engine/mapUtility';
 import {
   buildOfficeGrid,
   CAMPUS_FLOORS,
@@ -264,6 +282,27 @@ export const OfficeMapCanvas: React.FC = () => {
   const [ridingLiftLabel, setRidingLiftLabel] = useState<string | null>(null);
   const [strategyMeetingActive, setStrategyMeetingActive] = useState(false);
 
+  // Map Utility Innovation: Ephemeral Help Flag, Desk Sticky Notes, Polite Knocks & Collective Team Plant
+  const [helpFlag, setHelpFlag] = useState<EphemeralHelpFlag | null>(null);
+  const [helpFlagOpen, setHelpFlagOpen] = useState(false);
+  const [helpFlagInput, setHelpFlagInput] = useState('');
+  const [stickyNotes, setStickyNotes] = useState<DeskStickyNote[]>([
+    {
+      id: 'note-seed-1',
+      targetColleagueId: 'col-priya',
+      authorName: 'Arjun Mehta',
+      text: 'Left Amplify Gen 3 RLS policy notes on your desk — ping whenever free!',
+      createdAtIso: new Date().toISOString(),
+      expiresAtIso: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+    },
+  ]);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [silentKnocks, setSilentKnocks] = useState<SilentKnock[]>([]);
+  const [collectiveHelps, setCollectiveHelps] = useState(2);
+
+  const teamPlant = useMemo(() => computeTeamPlantStage(collectiveHelps), [collectiveHelps]);
+  const activeHelpFlag = isHelpFlagActive(helpFlag) ? helpFlag : null;
+
   const liveColleagues = useMemo(
     () =>
       INITIAL_COLLEAGUES.map((c) =>
@@ -279,6 +318,11 @@ export const OfficeMapCanvas: React.FC = () => {
           : c,
       ),
     [strategyMeetingActive],
+  );
+
+  const helperSearch = useMemo(
+    () => findAvailableHelpers(liveColleagues, query),
+    [liveColleagues, query],
   );
 
   const walkTimerRef = useRef<number | null>(null);
@@ -739,27 +783,197 @@ export const OfficeMapCanvas: React.FC = () => {
         </div>
       )}
 
-      {/* Search + Status Filter Toolbar */}
-      <div className="fp-card p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search
-            className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            style={{ color: 'var(--fp-text-muted)' }}
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search across F1, F4, F5 (IAM, Payroll, VP, Sweets)..."
-            aria-label="Search colleagues across all floors by name, room, or skill"
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm border outline-none"
-            style={{
-              background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
-              borderColor: 'var(--fp-border)',
-              color: 'var(--fp-text)',
-            }}
-          />
+      {/* Search ("Who Can Help?") + Help Flag + Team Plant Toolbar */}
+      <div className="fp-card p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search
+              className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--fp-text-muted)' }}
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder='Who can help? Type "IAM", "Terraform", "Payroll", "React"...'
+              aria-label="Who can help search across all floors by skill, name, or room"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm border outline-none"
+              style={{
+                background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                borderColor: 'var(--fp-border)',
+                color: 'var(--fp-text)',
+              }}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Quick 1-click "Who can help?" skill pills */}
+            {['IAM', 'Terraform', 'Payroll', 'React'].map((skill) => (
+              <button
+                key={`help-${skill}`}
+                type="button"
+                onClick={() => setQuery(query.toLowerCase() === skill.toLowerCase() ? '' : skill)}
+                className="fp-btn px-2.5 py-1 rounded-lg text-[11px] font-mono border"
+                style={{
+                  background:
+                    query.toLowerCase() === skill.toLowerCase()
+                      ? 'var(--fp-accent-soft)'
+                      : 'transparent',
+                  borderColor:
+                    query.toLowerCase() === skill.toLowerCase()
+                      ? 'var(--fp-cyan)'
+                      : 'var(--fp-border)',
+                  color:
+                    query.toLowerCase() === skill.toLowerCase()
+                      ? 'var(--fp-cyan)'
+                      : 'var(--fp-text-muted)',
+                }}
+              >
+                ? {skill}
+              </button>
+            ))}
+
+            {/* Ephemeral Help Flag trigger */}
+            <button
+              type="button"
+              onClick={() => setHelpFlagOpen((o) => !o)}
+              className="fp-btn px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5"
+              style={{
+                background: activeHelpFlag ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
+                borderColor: activeHelpFlag ? 'rgba(245, 158, 11, 0.5)' : 'var(--fp-border)',
+                color: activeHelpFlag ? '#fbbf24' : 'var(--fp-text)',
+              }}
+            >
+              <Flag className="h-3.5 w-3.5 text-amber-400" />
+              {activeHelpFlag
+                ? `Flag Active (${formatHelpFlagRemaining(activeHelpFlag)})`
+                : 'Raise Help Flag'}
+            </button>
+
+            {/* Collective Team Help Plant (Zero Individual Scores) */}
+            <span
+              className="px-3 py-1.5 rounded-full text-xs font-mono border inline-flex items-center gap-1.5 tabular-nums"
+              style={{
+                background: 'rgba(16, 185, 129, 0.10)',
+                borderColor: 'rgba(16, 185, 129, 0.35)',
+                color: '#34d399',
+              }}
+              title="Collective office plant grows when teammates help each other — zero individual scores or leaderboards"
+            >
+              <Sprout className="h-3.5 w-3.5" />
+              {teamPlant.label} &middot; {teamPlant.collectiveHelps} helps
+            </span>
+          </div>
         </div>
+
+        {/* Ephemeral Help Flag Popover Form */}
+        {helpFlagOpen && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const created = createHelpFlag(helpFlagInput, 15);
+              if (created) {
+                setHelpFlag(created);
+                setHelpFlagInput('');
+                setHelpFlagOpen(false);
+                setCollectiveHelps((c) => c + 1);
+              }
+            }}
+            className="pt-2 border-t flex flex-wrap items-center gap-2 text-xs"
+            style={{ borderColor: 'var(--fp-border)' }}
+          >
+            <input
+              type="text"
+              maxLength={48}
+              value={helpFlagInput}
+              onChange={(e) => setHelpFlagInput(e.target.value)}
+              placeholder="e.g. Stuck on Terraform IAM, 15m?"
+              aria-label="Help flag topic"
+              className="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border outline-none"
+              style={{
+                background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                borderColor: 'var(--fp-border)',
+                color: 'var(--fp-text)',
+              }}
+            />
+            <button
+              type="submit"
+              className="fp-btn fp-pill-cta px-3 py-1.5 rounded-lg font-semibold"
+            >
+              Post 15m Flag
+            </button>
+            {activeHelpFlag && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHelpFlag(null);
+                  setHelpFlagOpen(false);
+                }}
+                className="fp-btn px-2.5 py-1.5 rounded-lg border text-amber-300"
+                style={{ borderColor: 'var(--fp-border)' }}
+              >
+                Clear Flag
+              </button>
+            )}
+          </form>
+        )}
+
+        {/* "Who Can Help?" Live Match Strip (highlights ONLY free colleagues) */}
+        {helperSearch.query && (
+          <div
+            className="pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+            style={{ borderColor: 'var(--fp-border)' }}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
+                Free helpers for <strong style={{ color: 'var(--fp-cyan)' }}>&ldquo;{helperSearch.query}&rdquo;</strong>:
+              </span>
+              {helperSearch.availableHelpers.length > 0 ? (
+                helperSearch.availableHelpers.map((helper) => (
+                  <button
+                    key={`quick-helper-${helper.id}`}
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(helper.id);
+                      setActiveFloor(helper.floorId);
+                      if (helper.floorId === userFloor) {
+                        walkToPoint(helper.coords);
+                      } else {
+                        rideElevatorToFloor(helper.floorId, helper.coords);
+                      }
+                    }}
+                    className="fp-btn px-2.5 py-1 rounded-full border inline-flex items-center gap-1.5 font-semibold"
+                    style={{
+                      background: 'var(--fp-accent-soft)',
+                      borderColor: 'rgba(56, 189, 248, 0.45)',
+                      color: 'var(--fp-cyan)',
+                    }}
+                  >
+                    <Navigation className="h-3 w-3" />
+                    {helper.name} ({helper.floorId})
+                  </button>
+                ))
+              ) : (
+                <span style={{ color: 'var(--fp-text-muted)' }}>
+                  No free teammates right now
+                </span>
+              )}
+              {helperSearch.focusingCount > 0 && (
+                <span className="font-mono text-[11px] text-amber-400">
+                  &middot; {helperSearch.focusingCount} focusing (use polite Knock)
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="fp-btn inline-flex items-center gap-1 text-[11px] font-mono"
+              style={{ color: 'var(--fp-text-muted)' }}
+            >
+              <X className="h-3 w-3" /> Clear
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2">
           {FILTER_OPTIONS.map((opt) => {
@@ -1418,16 +1632,81 @@ export const OfficeMapCanvas: React.FC = () => {
               {geofence.monitoringActive &&
                 geofence.deskCoords &&
                 activeFloor === userFloor && (
-                  <OfficeAvatar
-                    cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
-                    cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
-                    label={`You · ${STATUS_META[selfStatus].label.split(' ')[0]}`}
-                    shirtColor={STATUS_META[selfStatus].color}
-                    hairColor="#0f172a"
-                    statusColor={STATUS_META[selfStatus].color}
-                    isSelf
-                  />
+                  <g>
+                    <OfficeAvatar
+                      cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
+                      cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
+                      label={`You · ${STATUS_META[selfStatus].label.split(' ')[0]}`}
+                      shirtColor={STATUS_META[selfStatus].color}
+                      hairColor="#0f172a"
+                      statusColor={STATUS_META[selfStatus].color}
+                      isSelf
+                    />
+                    {activeHelpFlag && (
+                      <g
+                        transform={`translate(${geofence.deskCoords.x * TILE_PX + TILE_PX / 2}, ${
+                          geofence.deskCoords.y * TILE_PX - 26
+                        })`}
+                      >
+                        <rect
+                          x="-76"
+                          y="-14"
+                          width="152"
+                          height="20"
+                          rx="10"
+                          fill="#f59e0b"
+                          stroke="#050814"
+                          strokeWidth="1.2"
+                        />
+                        <text
+                          x="0"
+                          y="-1"
+                          textAnchor="middle"
+                          fill="#050814"
+                          fontSize="9"
+                          fontWeight="700"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          {activeHelpFlag.topic.slice(0, 22)}
+                        </text>
+                      </g>
+                    )}
+                  </g>
                 )}
+
+              {/* Tactile Yellow Desk Sticky Note Pins on SVG Map */}
+              {liveColleagues
+                .filter((col) => col.floorId === activeFloor)
+                .map((col) => {
+                  const count = getActiveNotesForColleague(stickyNotes, col.id).length;
+                  if (count === 0) return null;
+                  const nx = col.coords.x * TILE_PX + TILE_PX - 6;
+                  const ny = col.coords.y * TILE_PX + 2;
+                  return (
+                    <g key={`sticky-pin-${col.id}`} transform={`translate(${nx}, ${ny})`}>
+                      <rect
+                        x="-6"
+                        y="-6"
+                        width="13"
+                        height="13"
+                        rx="2.5"
+                        fill="#fde047"
+                        stroke="#713f12"
+                        strokeWidth="1"
+                      />
+                      <text
+                        x="0.5"
+                        y="3.5"
+                        textAnchor="middle"
+                        fill="#713f12"
+                        fontSize="8"
+                        fontWeight="800"
+                      >
+                        {count}
+                      </text>
+                    </g>
+                  );
+                })}
             </svg>
 
             {/* In-Game Interactive Room Portal (e.g., Career Lounge -> Open KPI Board) */}
@@ -1708,25 +1987,27 @@ export const OfficeMapCanvas: React.FC = () => {
                 ) : selectedColleague.status === 'DEEP_FOCUS' ? (
                   <button
                     type="button"
-                    onClick={() => handleSendPing(selectedColleague)}
+                    onClick={() => {
+                      const knock = createSilentKnock(
+                        selectedColleague.id,
+                        session.userName,
+                        query || 'Quick question when you are free',
+                      );
+                      setSilentKnocks((prev) => [knock, ...prev]);
+                      setCollectiveHelps((c) => c + 1);
+                      handleSendPing(selectedColleague);
+                    }}
                     className="fp-btn flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold border inline-flex items-center justify-center gap-1.5"
                     style={{
-                      borderColor: 'rgba(239, 68, 68, 0.4)',
-                      background: 'rgba(239, 68, 68, 0.1)',
-                      color: '#fca5a5',
+                      borderColor: 'rgba(245, 158, 11, 0.45)',
+                      background: 'rgba(245, 158, 11, 0.12)',
+                      color: '#fbbf24',
                     }}
                   >
-                    {pingSentTo === selectedColleague.id ? (
-                      <>
-                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                        Async Note Queued
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="h-4 w-4" />
-                        Queue Async Ping
-                      </>
-                    )}
+                    <Bell className="h-3.5 w-3.5" />
+                    {silentKnocks.some((k) => k.targetColleagueId === selectedColleague.id)
+                      ? 'Knock Queued (Waits Until Free)'
+                      : 'Polite Knock (Wait Until Free)'}
                   </button>
                 ) : (
                   <button
@@ -1766,6 +2047,75 @@ export const OfficeMapCanvas: React.FC = () => {
                   <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
                   Chat
                 </button>
+              </div>
+
+              {/* Desk Sticky Notes (Leave a note on this colleague's desk) */}
+              <div
+                className="pt-3 border-t space-y-2"
+                style={{ borderColor: 'var(--fp-border)' }}
+              >
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span className="inline-flex items-center gap-1.5 text-amber-300 font-semibold">
+                    <StickyNote className="h-3.5 w-3.5" />
+                    Desk Sticky Notes ({getActiveNotesForColleague(stickyNotes, selectedColleague.id).length})
+                  </span>
+                  <span style={{ color: 'var(--fp-text-muted)' }}>24h auto-expire</span>
+                </div>
+
+                {getActiveNotesForColleague(stickyNotes, selectedColleague.id).map((n) => (
+                  <div
+                    key={n.id}
+                    className="p-2.5 rounded-lg border text-[11px] space-y-0.5"
+                    style={{
+                      background: isDark ? 'rgba(250, 204, 21, 0.08)' : '#fefce8',
+                      borderColor: 'rgba(250, 204, 21, 0.35)',
+                    }}
+                  >
+                    <div style={{ color: 'var(--fp-text)' }}>{n.text}</div>
+                    <div className="font-mono text-[10px]" style={{ color: 'var(--fp-text-muted)' }}>
+                      — {n.authorName}
+                    </div>
+                  </div>
+                ))}
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const created = createDeskStickyNote(
+                      selectedColleague.id,
+                      session.userName,
+                      noteDraft,
+                    );
+                    if (created) {
+                      setStickyNotes((prev) => [created, ...prev]);
+                      setNoteDraft('');
+                      setCollectiveHelps((c) => c + 1);
+                    }
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={noteDraft}
+                    onChange={(e) => setNoteDraft(e.target.value)}
+                    placeholder={`Leave a sticky note on ${selectedColleague.name.split(' ')[0]}'s desk...`}
+                    aria-label={`Leave a sticky note on ${selectedColleague.name}'s desk`}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg text-xs border outline-none"
+                    style={{
+                      background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
+                      borderColor: 'var(--fp-border)',
+                      color: 'var(--fp-text)',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="fp-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border"
+                    style={{ borderColor: 'rgba(250, 204, 21, 0.45)', color: '#fde047' }}
+                  >
+                    Stick
+                  </button>
+                </form>
               </div>
             </div>
           )}
