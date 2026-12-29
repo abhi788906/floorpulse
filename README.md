@@ -2,12 +2,12 @@
 
 > *"Your employer should know whether the office is safe and energized — they shouldn't need to know where you are every minute to prove it."*
 
-> **Live Production App (AWS Amplify Gen 3 · Basic Free Plan `$0.00/mo`):** https://floorpulse.amplify.app  
+> **Live Production App (AWS Amplify Gen 3 · Postgres 17 RLS · Basic Free Plan `$0.00/mo`):** https://floorpulse.amplify.app  
 > **Demo Video:** https://youtu.be/edn9DJOiN4I  
 > **AWS Builder Center Project Article:** https://builder.aws.com/project/3O62qonqvgXoN8JzkTAegbxLZui/floorpulse-an-office-map-where-leaving-campus-wipes-your-location-and-blind-sha-256-hashes-match-you-with-co-learners  
-> **PostgreSQL 17 Kernel RLS Migrations:** [migrations/](./migrations) (20+ RLS policies, 6+ tables, zero `anon` PII grants)  
+> **PostgreSQL 17 Kernel RLS Migrations & Verification:** [migrations/](./migrations) · [tests/rls/verify-rls.mjs](./tests/rls/verify-rls.mjs) (20+ RLS policies, zero `anon` PII grants)  
 > **AWS Agent Toolkit Proof:** [docs/agent-toolkit-proof.md](./docs/agent-toolkit-proof.md)  
-> **Architecture Decisions, Costs & Roadmap:** [ADRs](./docs/adr) · [Cost Projections (Free → 2,000 Users)](./docs/COST_PROJECTION.md) · [Enterprise Roadmap](./docs/ENTERPRISE_ROADMAP.md) · [Design System](./DESIGN.md) · [Changelog](./CHANGELOG.md)  
+> **Architecture Decisions, Costs & Roadmap:** [ADRs](./docs/adr) · [Cost Projections (Free → 2,000 Users)](./docs/COST_PROJECTION.md) · [Enterprise Roadmap](./docs/ENTERPRISE_ROADMAP.md) · [Design System](./DESIGN.md) · [Diagram](./docs/floorpulse-amplify-architecture.drawio) · [Changelog](./CHANGELOG.md)  
 > **License:** [MIT License](./LICENSE) (OSI Approved) · **Hackathon Track:** *Amplify Your Ideas* (`#workplace-efficiency`)
 
 ## 60-Second Judge Executive Summary
@@ -68,7 +68,7 @@ aws agent-toolkit --region us-east-1 add-skill --skill-name aws-amplify
 
 ```bash
 npm ci
-npm run test             # 49 Vitest unit tests (9 suites: A*, geofence, blind SHA-256 KPI match, group history, Smart Shift, Focus Coach, storage sanitizer, Cognito policy)
+npm run test             # 53 Vitest unit, contract & fault-injection tests (10 suites)
 npm run build            # TypeScript strict check + Vite code-split production build
 npm run gate             # 10-check static security & privacy gate
 npm run dev              # Local dev server (http://127.0.0.1:4174)
