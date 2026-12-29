@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import baseSql from '../../migrations/20261228103500_floorpulse_privacy_rls.sql?raw';
 import hardeningSql from '../../migrations/20261229120000_hardening_audit_and_ttl.sql?raw';
+import indexHtml from '../../index.html?raw';
+import authModalSrc from '../../src/components/AuthAccountModal.tsx?raw';
+import storeSrc from '../../src/state/FloorPulseStore.tsx?raw';
 import {
   BLIND_DIGEST_VERSION,
   getCurrentEpochSalt,
@@ -107,5 +110,26 @@ describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injecti
     expect(combined).toContain('public.safety_audit_log');
     expect(combined).toContain('digest_version');
     expect(combined).toContain('pod_messages_delete_own');
+  });
+
+  it('whitelists Amplify Gen 3 backend domains in index.html CSP connect-src (prevents Failed to fetch)', () => {
+    expect(indexHtml).toContain('https://*.amplify.app');
+    expect(indexHtml).toContain('https://*.backend.amplify.app');
+    expect(indexHtml).toContain("object-src 'none'");
+  });
+
+  it('enforces immediate modal close on persona sign-in and full Amplify Gen 3 store wiring', () => {
+    // AuthAccountModal closes immediately via finishAuthAndClose, supports Gen 3 email auth & sign-out
+    expect(authModalSrc).toContain('finishAuthAndClose()');
+    expect(authModalSrc).toContain('gen3SignInEmail');
+    expect(authModalSrc).toContain('gen3SignUpEmail');
+    expect(authModalSrc).toContain('gen3SignOut()');
+    expect(authModalSrc).not.toContain('window.setTimeout(() => onClose()');
+
+    // FloorPulseStore wires live Gen 3 session hydration, wipe receipt RPC, and isCloudLive
+    expect(storeSrc).toContain('gen3GetSession()');
+    expect(storeSrc).toContain('gen3WipePresenceWithReceipt()');
+    expect(storeSrc).toContain('gen3UpsertPresence(');
+    expect(storeSrc).toContain('isCloudLive: isAmplifyGen3Configured() || isCloudApiConfigured()');
   });
 });
