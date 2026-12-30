@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeActiveGameQuests,
+  findNearbyColleagues,
+  parseGameChatCommand,
+  pickNearbyColleagueReply,
+} from '../../src/engine/gameHud';
+import { INITIAL_COLLEAGUES } from '../../src/data/officeFloorplan';
+
+describe('Playable RPG Map HUD Engine (Enter-to-Chat, Whispers, Proximity & Quests)', () => {
+  it('parses proximity chat, /w whispers, /help flags, /sit, and 1-5 emotes', () => {
+    expect(parseGameChatCommand('   ')).toEqual({ kind: 'EMPTY' });
+    expect(parseGameChatCommand('Anyone up for chai?')).toEqual({
+      kind: 'PROXIMITY',
+      text: 'Anyone up for chai?',
+    });
+    expect(parseGameChatCommand('/w priya Can you review my IAM policy?')).toEqual({
+      kind: 'WHISPER',
+      targetQuery: 'priya',
+      text: 'Can you review my IAM policy?',
+    });
+    expect(parseGameChatCommand('/help Terraform state lock 10m')).toEqual({
+      kind: 'HELP_FLAG',
+      topic: 'Terraform state lock 10m',
+    });
+    expect(parseGameChatCommand('/sit')).toEqual({ kind: 'SIT_OPEN_SEAT' });
+
+    const wave = parseGameChatCommand('/wave');
+    expect(wave.kind).toBe('EMOTE');
+    if (wave.kind === 'EMOTE') {
+      expect(wave.emote.key).toBe('1');
+    }
+  });
+
+  it('finds nearby colleagues within 5 Manhattan tiles and excludes invisible/logged-out peers', () => {
+    const customPeers = [
+      ...INITIAL_COLLEAGUES,
+      {
+        ...INITIAL_COLLEAGUES[0],
+        id: 'col-hidden',
+        floorId: 'F4' as const,
+        coords: { x: 6, y: 5 },
+        status: 'INVISIBLE' as const,
+      },
+      {
+        ...INITIAL_COLLEAGUES[0],
+        id: 'col-logged-out',
+        floorId: 'F4' as const,
+        coords: { x: 6, y: 6 },
+        status: 'LOGGED_OUT' as const,
+      },
+    ];
+    const nearby = findNearbyColleagues(customPeers, 'F4', { x: 6, y: 5 }, 5);
+    expect(nearby.some((c) => c.id === 'col-hidden')).toBe(false);
+    expect(nearby.some((c) => c.id === 'col-logged-out')).toBe(false);
+    expect(nearby.every((c) => c.floorId === 'F4')).toBe(true);
+  });
+
+  it('generates contextual nearby colleague replies only from open teammates', () => {
+    const openPeer = INITIAL_COLLEAGUES.find((c) => c.status === 'OPEN')!;
+    const focusPeer = INITIAL_COLLEAGUES.find((c) => c.status === 'DEEP_FOCUS')!;
+
+    expect(pickNearbyColleagueReply([focusPeer], 'hi')).toBeNull();
+    const reply = pickNearbyColleagueReply([focusPeer, openPeer], 'Anyone want coffee?');
+    expect(reply?.colleague.id).toBe(openPeer.id);
+    expect(reply?.reply.toLowerCase()).toContain('lounge');
+  });
+
+  it('tracks cooperative quests without individual leaderboards', () => {
+    const quests = computeActiveGameQuests({
+      visitedRoomsCount: 3,
+      proximityMessagesSent: 1,
+      stickyNotesCount: 2,
+      collectiveHelps: 3,
+    });
+    expect(quests).toHaveLength(4);
+    expect(quests.every((q) => q.completed)).toBe(true);
+  });
+});

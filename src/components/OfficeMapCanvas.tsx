@@ -28,6 +28,16 @@ import {
   X,
 } from 'lucide-react';
 import {
+  computeActiveGameQuests,
+  findNearbyColleagues,
+  GAME_EMOTES,
+  parseGameChatCommand,
+  pickNearbyColleagueReply,
+  type GameEmote,
+  type ProximityLogEntry,
+  type SpeechBubbleState,
+} from '../engine/gameHud';
+import {
   askReceptionGuideNpc,
   AVATAR_OUTFIT_COLORS,
   COMPANION_CATALOG,
@@ -342,6 +352,64 @@ export const OfficeMapCanvas: React.FC = () => {
   const [selectedGuildId, setSelectedGuildId] = useState<string>(COOPERATIVE_GUILDS[0].id);
   const [visitedRooms, setVisitedRooms] = useState<string[]>(['cloud-sec']);
 
+  // Playable RPG Game HUD state: Hit Enter to chat, 1-5 emotes, E interact, Fog-of-War & Quests
+  const [gameChatOpen, setGameChatOpen] = useState(false);
+  const [gameChatInput, setGameChatInput] = useState('');
+  const gameChatInputRef = useRef<HTMLInputElement | null>(null);
+  const [speechBubbles, setSpeechBubbles] = useState<SpeechBubbleState[]>([]);
+  const [proximityFeed, setProximityFeed] = useState<ProximityLogEntry[]>([
+    {
+      id: 'sys-welcome',
+      kind: 'SYSTEM',
+      author: 'Campus',
+      text: 'Press Enter to chat nearby, 1–5 for emotes, WASD to walk, E to interact.',
+    },
+  ]);
+  const [proximityMessagesSent, setProximityMessagesSent] = useState(0);
+  const [fogOfWarEnabled, setFogOfWarEnabled] = useState(false);
+  const [questHudOpen, setQuestHudOpen] = useState(true);
+  const [discoveryToast, setDiscoveryToast] = useState<string | null>(null);
+
+  const activeGameQuests = useMemo(
+    () =>
+      computeActiveGameQuests({
+        visitedRoomsCount: visitedRooms.length,
+        proximityMessagesSent,
+        stickyNotesCount: stickyNotes.length,
+        collectiveHelps,
+      }),
+    [visitedRooms.length, proximityMessagesSent, stickyNotes.length, collectiveHelps],
+  );
+  const completedQuestsCount = activeGameQuests.filter((q) => q.completed).length;
+
+  // Auto-prune expired floating speech bubbles every second
+  useEffect(() => {
+    if (speechBubbles.length === 0) return undefined;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setSpeechBubbles((prev) => prev.filter((b) => b.expiresAtMs > now));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [speechBubbles.length]);
+
+  const spawnSpeechBubble = useCallback(
+    (actorId: string, authorName: string, text: string, accent: string, ttlMs = 7000) => {
+      const expiresAtMs = Date.now() + ttlMs;
+      setSpeechBubbles((prev) => [
+        ...prev.filter((b) => b.actorId !== actorId),
+        { actorId, authorName, text, accent, expiresAtMs },
+      ]);
+    },
+    [],
+  );
+
+  const appendProximityLog = useCallback((entry: Omit<ProximityLogEntry, 'id'>) => {
+    setProximityFeed((prev) => [
+      ...prev.slice(-5),
+      { ...entry, id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 5)}` },
+    ]);
+  }, []);
+
   const teamPlant = useMemo(() => computeTeamPlantStage(collectiveHelps), [collectiveHelps]);
   const companion = COMPANION_CATALOG[companionSpecies];
   const companionStage = useMemo(() => computeCompanionStage(collectiveHelps), [collectiveHelps]);
@@ -453,7 +521,12 @@ export const OfficeMapCanvas: React.FC = () => {
         y < r.bounds.y + r.bounds.h,
     );
     if (room) {
-      setVisitedRooms((prev) => (prev.includes(room.id) ? prev : [...prev, room.id]));
+      setVisitedRooms((prev) => {
+        if (prev.includes(room.id)) return prev;
+        setDiscoveryToast(`Room Discovered: ${room.shortLabel} (${room.floorId})`);
+        window.setTimeout(() => setDiscoveryToast(null), 3200);
+        return [...prev, room.id];
+      });
     }
   }, [geofence.monitoringActive, geofence.deskCoords, activeFloor, userFloor]);
 
@@ -680,13 +753,220 @@ export const OfficeMapCanvas: React.FC = () => {
     [geofence.monitoringActive, userFloor, setUserFloor, updateDeskCoords, grid, walkToPoint, stopWalking],
   );
 
-  // Real-time WASD / Arrow-Key walking with wall collision
+  const triggerRoomPortalAction = useCallback(() => {
+    if (!currentRoomPortal) return;
+    const act = currentRoomPortal.action;
+    if (act.kind === 'STRATEGY_1ON1') {
+      const next = !strategyMeetingActive;
+      setStrategyMeetingActive(next);
+      updateSelfPresence(
+        next ? 'DEEP_FOCUS' : 'OPEN',
+        next
+          ? 'In Strategy Room 1:1 with Meera Iyer (F5)'
+          : 'Finished Strategy Room 1:1 — open on campus',
+      );
+      appendProximityLog({
+        kind: 'SYSTEM',
+        author: 'Strategy Room',
+        text: next ? 'Started 1:1 with Meera Iyer (F5)' : 'Ended 1:1 with Meera Iyer',
+      });
+    } else if (act.kind === 'SET_AURA') {
+      updateSelfPresence(act.status, act.note);
+      spawnSpeechBubble('SELF', session.userName, act.note.slice(0, 42), '#22d3ee');
+    } else if (act.kind === 'DROP_BEACON') {
+      setBeacons((prev) => [
+        {
+          id: `beacon-room-${Date.now()}`,
+          kind: act.beaconKind,
+          title: act.title,
+          location: act.location,
+          hostName: session.userName,
+          startsIn: 'Now',
+          attendees: [session.userName],
+        },
+        ...prev,
+      ]);
+      spawnSpeechBubble('SELF', session.userName, act.title.slice(0, 42), '#f59e0b');
+      appendProximityLog({
+        kind: 'SYSTEM',
+        author: currentRoomPortal.roomLabel,
+        text: `Dropped live beacon: ${act.title}`,
+      });
+    } else if (act.kind === 'TAB') {
+      if (act.channelId) setActiveChatChannelId(act.channelId);
+      setActiveTab(act.tab);
+    }
+  }, [
+    currentRoomPortal,
+    strategyMeetingActive,
+    updateSelfPresence,
+    appendProximityLog,
+    spawnSpeechBubble,
+    session.userName,
+    setBeacons,
+    setActiveChatChannelId,
+    setActiveTab,
+  ]);
+
+  const triggerGameEmote = useCallback(
+    (emote: GameEmote) => {
+      if (!geofence.monitoringActive || !deskRef.current) return;
+      spawnSpeechBubble('SELF', session.userName, `[${emote.badge}] ${emote.bubbleText}`, emote.accent, 6000);
+      setProximityMessagesSent((n) => n + 1);
+      const nearby = findNearbyColleagues(liveColleagues, userFloor, deskRef.current);
+      appendProximityLog({
+        kind: 'EMOTE',
+        author: session.userName.split(' ')[0],
+        text: emote.bubbleText,
+        meta: nearby.length > 0 ? `${nearby.length} nearby` : 'solo',
+      });
+      const reply = pickNearbyColleagueReply(nearby, emote.bubbleText);
+      if (reply) {
+        window.setTimeout(() => {
+          spawnSpeechBubble(reply.colleague.id, reply.colleague.name, reply.reply, '#34d399', 6500);
+          appendProximityLog({
+            kind: 'PROXIMITY',
+            author: reply.colleague.name.split(' ')[0],
+            text: reply.reply,
+          });
+        }, 550);
+      }
+    },
+    [geofence.monitoringActive, session.userName, liveColleagues, userFloor, spawnSpeechBubble, appendProximityLog],
+  );
+
+  const handleGameChatSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const parsed = parseGameChatCommand(gameChatInput);
+      setGameChatInput('');
+      setGameChatOpen(false);
+      if (parsed.kind === 'EMPTY' || !geofence.monitoringActive || !deskRef.current) return;
+
+      if (parsed.kind === 'EMOTE') {
+        triggerGameEmote(parsed.emote);
+        return;
+      }
+
+      if (parsed.kind === 'HELP_FLAG') {
+        const flag = createHelpFlag(parsed.topic, 15);
+        if (flag) {
+          setHelpFlag(flag);
+          setCollectiveHelps((c) => c + 1);
+          spawnSpeechBubble('SELF', session.userName, `Help Flag: ${parsed.topic}`, '#f59e0b', 7500);
+          appendProximityLog({
+            kind: 'SYSTEM',
+            author: 'Help Flag',
+            text: `Raised 15m flag: "${parsed.topic}"`,
+          });
+        }
+        return;
+      }
+
+      if (parsed.kind === 'SIT_OPEN_SEAT') {
+        updateSelfPresence('COFFEE', 'Open Seat — join me for coffee or lunch!');
+        spawnSpeechBubble('SELF', session.userName, 'Open Seat · Join me!', '#38bdf8', 7500);
+        appendProximityLog({
+          kind: 'SYSTEM',
+          author: session.userName.split(' ')[0],
+          text: 'Took an open seat ("Join me!")',
+        });
+        return;
+      }
+
+      if (parsed.kind === 'WHISPER') {
+        const q = parsed.targetQuery.toLowerCase();
+        const target = liveColleagues.find((c) => c.name.toLowerCase().includes(q));
+        if (!target) {
+          appendProximityLog({
+            kind: 'SYSTEM',
+            author: 'Whisper',
+            text: `No teammate matching "${parsed.targetQuery}" found.`,
+          });
+          return;
+        }
+        setProximityMessagesSent((n) => n + 1);
+        spawnSpeechBubble('SELF', session.userName, `→ ${target.name.split(' ')[0]}: ${parsed.text}`, '#a78bfa', 6500);
+        appendProximityLog({
+          kind: 'WHISPER',
+          author: `To ${target.name.split(' ')[0]}`,
+          text: parsed.text,
+          meta: 'private',
+        });
+        return;
+      }
+
+      // Proximity chat (heard by colleagues within 5 Manhattan tiles + synced live to self status note)
+      const nearby = findNearbyColleagues(liveColleagues, userFloor, deskRef.current);
+      setProximityMessagesSent((n) => n + 1);
+      spawnSpeechBubble('SELF', session.userName, parsed.text, '#22d3ee', 7500);
+      updateSelfPresence(selfStatus, parsed.text);
+      appendProximityLog({
+        kind: 'PROXIMITY',
+        author: session.userName.split(' ')[0],
+        text: parsed.text,
+        meta: nearby.length > 0 ? `heard by ${nearby.length}` : 'nearby',
+      });
+      const reply = pickNearbyColleagueReply(nearby, parsed.text);
+      if (reply) {
+        window.setTimeout(() => {
+          spawnSpeechBubble(reply.colleague.id, reply.colleague.name, reply.reply, '#34d399', 6500);
+          appendProximityLog({
+            kind: 'PROXIMITY',
+            author: reply.colleague.name.split(' ')[0],
+            text: reply.reply,
+          });
+        }, 650);
+      }
+    },
+    [
+      gameChatInput,
+      geofence.monitoringActive,
+      triggerGameEmote,
+      session.userName,
+      spawnSpeechBubble,
+      appendProximityLog,
+      updateSelfPresence,
+      liveColleagues,
+      userFloor,
+      selfStatus,
+    ],
+  );
+
+  // Real-time WASD / Arrow-Key walking + Enter to chat + E to interact + 1-5 Emotes
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (e.key === 'Escape' && gameChatOpen) {
+        e.preventDefault();
+        setGameChatOpen(false);
+        return;
+      }
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if (!geofence.monitoringActive || !deskRef.current || activeFloor !== userFloor) return;
+      if (!geofence.monitoringActive || !deskRef.current) return;
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        setGameChatOpen(true);
+        window.setTimeout(() => gameChatInputRef.current?.focus(), 20);
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'e' && currentRoomPortal) {
+        e.preventDefault();
+        triggerRoomPortalAction();
+        return;
+      }
+
+      const matchedEmote = GAME_EMOTES.find((em) => em.key === e.key);
+      if (matchedEmote) {
+        e.preventDefault();
+        triggerGameEmote(matchedEmote);
+        return;
+      }
+
+      if (activeFloor !== userFloor) return;
 
       const keyMap: Record<string, WalkDirection> = {
         w: 'UP',
@@ -711,7 +991,18 @@ export const OfficeMapCanvas: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [geofence.monitoringActive, activeFloor, userFloor, grid, stopWalking, updateDeskCoords]);
+  }, [
+    geofence.monitoringActive,
+    activeFloor,
+    userFloor,
+    grid,
+    stopWalking,
+    updateDeskCoords,
+    gameChatOpen,
+    currentRoomPortal,
+    triggerRoomPortalAction,
+    triggerGameEmote,
+  ]);
 
   const floorRooms = useMemo(() => getRoomsForFloor(activeFloor), [activeFloor]);
 
@@ -1766,6 +2057,36 @@ export const OfficeMapCanvas: React.FC = () => {
                   <PottedPlant x={1.6 * TILE_PX} y={9.5 * TILE_PX} />
                   <PottedPlant x={18.4 * TILE_PX} y={9.5 * TILE_PX} />
 
+                  {/* Optional Fog-of-War Explorer Shroud for Unvisited Rooms */}
+                  {fogOfWarEnabled &&
+                    floorRooms
+                      .filter((room) => !visitedRooms.includes(room.id))
+                      .map((room) => (
+                        <g key={`fog-${room.id}`} className="pointer-events-none">
+                          <rect
+                            x={room.bounds.x * TILE_PX + 2}
+                            y={room.bounds.y * TILE_PX + 2}
+                            width={room.bounds.w * TILE_PX - 4}
+                            height={room.bounds.h * TILE_PX - 4}
+                            rx="10"
+                            fill="rgba(5, 8, 20, 0.78)"
+                            stroke="rgba(148, 163, 184, 0.25)"
+                            strokeDasharray="4 4"
+                          />
+                          <text
+                            x={(room.bounds.x + room.bounds.w / 2) * TILE_PX}
+                            y={(room.bounds.y + room.bounds.h / 2) * TILE_PX}
+                            textAnchor="middle"
+                            fill="#94a3b8"
+                            fontSize="9"
+                            fontWeight="700"
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            UNDISCOVERED · WALK IN
+                          </text>
+                        </g>
+                      ))}
+
                   {/* Room Pill Badges */}
                   {floorRooms.map((room) => (
                     <g
@@ -2149,9 +2470,123 @@ export const OfficeMapCanvas: React.FC = () => {
                     </g>
                   );
                 })}
+              {/* Floating RPG Speech Bubbles (Self + Nearby Reacting Colleagues) */}
+              {speechBubbles.map((bubble) => {
+                let bx = 0;
+                let by = 0;
+                if (bubble.actorId === 'SELF') {
+                  if (!geofence.monitoringActive || !geofence.deskCoords || activeFloor !== userFloor) {
+                    return null;
+                  }
+                  bx = geofence.deskCoords.x * TILE_PX + TILE_PX / 2;
+                  by = geofence.deskCoords.y * TILE_PX - 38;
+                } else {
+                  const col = liveColleagues.find(
+                    (c) => c.id === bubble.actorId && c.floorId === activeFloor,
+                  );
+                  if (!col) return null;
+                  bx = col.coords.x * TILE_PX + TILE_PX / 2;
+                  by = col.coords.y * TILE_PX - 38;
+                }
+                const shortText = bubble.text.length > 36 ? `${bubble.text.slice(0, 35)}…` : bubble.text;
+                const boxW = Math.max(92, shortText.length * 5.6 + 22);
+                const clampedX = Math.max(boxW / 2 + 8, Math.min(SVG_W - boxW / 2 - 8, bx));
+                const clampedY = Math.max(24, by);
+                return (
+                  <g
+                    key={`bubble-${bubble.actorId}`}
+                    transform={`translate(${clampedX}, ${clampedY})`}
+                    className="pointer-events-none"
+                  >
+                    <rect
+                      x={-boxW / 2}
+                      y="-14"
+                      width={boxW}
+                      height="22"
+                      rx="11"
+                      fill="rgba(5, 8, 20, 0.96)"
+                      stroke={bubble.accent}
+                      strokeWidth="1.4"
+                    />
+                    <path
+                      d="M -4 8 L 0 13 L 4 8 Z"
+                      fill={bubble.accent}
+                    />
+                    <text
+                      x="0"
+                      y="0.5"
+                      textAnchor="middle"
+                      fill="#f8fafc"
+                      fontSize="8.8"
+                      fontWeight="600"
+                      fontFamily="Plus Jakarta Sans, sans-serif"
+                    >
+                      {shortText}
+                    </text>
+                  </g>
+                );
+              })}
             </svg>
 
-            {/* In-Game Interactive Room Portal (e.g., Career Lounge -> Open KPI Board) */}
+            {/* Room Discovered RPG Toast */}
+            {discoveryToast && (
+              <div
+                className="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border text-xs font-mono font-bold shadow-lg"
+                style={{
+                  background: 'rgba(16, 185, 129, 0.18)',
+                  borderColor: 'rgba(16, 185, 129, 0.55)',
+                  color: '#34d399',
+                }}
+              >
+                {discoveryToast}
+              </div>
+            )}
+
+            {/* Collapsible Cooperative Quest Tracker HUD (Top-Right inside Map) */}
+            {geofence.monitoringActive && questHudOpen && (
+              <div
+                className="hidden md:block absolute top-3 right-3 w-60 p-3 rounded-xl border backdrop-blur-md shadow-xl space-y-2"
+                style={{
+                  background: isDark ? 'rgba(5, 8, 20, 0.88)' : 'rgba(255, 255, 255, 0.94)',
+                  borderColor: 'var(--fp-border)',
+                }}
+              >
+                <div className="flex items-center justify-between text-[11px] font-mono">
+                  <span className="font-bold text-cyan-400">
+                    CO-OP QUESTS ({completedQuestsCount}/{activeGameQuests.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuestHudOpen(false)}
+                    aria-label="Hide quest tracker"
+                    className="text-slate-400 hover:text-slate-200"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {activeGameQuests.map((q) => (
+                    <div key={q.id} className="text-[11px] leading-tight">
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={q.completed ? 'line-through text-emerald-400 font-semibold' : 'font-semibold'}
+                        >
+                          {q.title}
+                        </span>
+                        <span className="font-mono text-[10px]" style={{ color: 'var(--fp-text-muted)' }}>
+                          {q.current}/{q.target}
+                        </span>
+                      </div>
+                      <div className="text-[10px]" style={{ color: 'var(--fp-text-muted)' }}>
+                        {q.hint}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* In-Game Interactive Room Portal (Press E or Click!) */}
             {currentRoomPortal && !isInElevator && !ridingLiftLabel && (
               <div
                 className="absolute bottom-3 left-3 p-2.5 pl-3.5 rounded-xl border backdrop-blur-md shadow-xl flex items-center gap-3"
@@ -2165,41 +2600,10 @@ export const OfficeMapCanvas: React.FC = () => {
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    const act = currentRoomPortal.action;
-                    if (act.kind === 'STRATEGY_1ON1') {
-                      const next = !strategyMeetingActive;
-                      setStrategyMeetingActive(next);
-                      updateSelfPresence(
-                        next ? 'DEEP_FOCUS' : 'OPEN',
-                        next
-                          ? 'In Strategy Room 1:1 with Meera Iyer (F5)'
-                          : 'Finished Strategy Room 1:1 — open on campus',
-                      );
-                    } else if (act.kind === 'SET_AURA') {
-                      updateSelfPresence(act.status, act.note);
-                    } else if (act.kind === 'DROP_BEACON') {
-                      setBeacons((prev) => [
-                        {
-                          id: `beacon-room-${Date.now()}`,
-                          kind: act.beaconKind,
-                          title: act.title,
-                          location: act.location,
-                          hostName: session.userName,
-                          startsIn: 'Now',
-                          attendees: [session.userName],
-                        },
-                        ...prev,
-                      ]);
-                      const el = document.getElementById('culture-beacons');
-                      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    } else if (act.kind === 'TAB') {
-                      if (act.channelId) setActiveChatChannelId(act.channelId);
-                      setActiveTab(act.tab);
-                    }
-                  }}
-                  className="fp-btn fp-pill-cta px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap"
+                  onClick={triggerRoomPortalAction}
+                  className="fp-btn fp-pill-cta px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5"
                 >
+                  <kbd className="px-1.5 py-0.5 rounded bg-black/25 font-mono text-[10px]">E</kbd>
                   {currentRoomPortal.ctaLabel} &rarr;
                 </button>
               </div>
@@ -2285,6 +2689,132 @@ export const OfficeMapCanvas: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Playable RPG Game HUD Dock: Hit Enter to Chat, 1-5 Emotes, Fog-of-War & Proximity Feed */}
+          {geofence.monitoringActive && (
+            <div
+              className="rounded-xl border p-3 space-y-2.5"
+              style={{
+                background: isDark ? 'rgba(5, 8, 20, 0.78)' : '#f8fafc',
+                borderColor: gameChatOpen ? 'rgba(34, 211, 238, 0.6)' : 'var(--fp-border)',
+              }}
+            >
+              {/* Compact 3-Line Proximity & Whisper Feed */}
+              <div className="space-y-1 text-[11px] font-mono" aria-live="polite">
+                {proximityFeed.slice(-3).map((entry) => (
+                  <div key={entry.id} className="flex items-baseline gap-2 truncate">
+                    <span
+                      className="font-bold shrink-0"
+                      style={{
+                        color:
+                          entry.kind === 'WHISPER'
+                            ? '#c084fc'
+                            : entry.kind === 'EMOTE'
+                              ? '#38bdf8'
+                              : entry.kind === 'SYSTEM'
+                                ? '#34d399'
+                                : '#22d3ee',
+                      }}
+                    >
+                      [{entry.author}]
+                    </span>
+                    <span className="truncate" style={{ color: 'var(--fp-text)' }}>
+                      {entry.text}
+                    </span>
+                    {entry.meta && (
+                      <span className="text-[10px] shrink-0" style={{ color: 'var(--fp-text-muted)' }}>
+                        ({entry.meta})
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Enter-to-Chat Form + Emote Hotkeys + Fog-of-War & Quest Toggles */}
+              <div className="flex flex-col xl:flex-row xl:items-center gap-2">
+                <form onSubmit={handleGameChatSubmit} className="flex-1 flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <kbd
+                      className="hidden sm:inline-block absolute left-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono border pointer-events-none"
+                      style={{
+                        background: isDark ? 'rgba(15, 23, 42, 0.9)' : '#e2e8f0',
+                        borderColor: 'var(--fp-border)',
+                        color: 'var(--fp-cyan)',
+                      }}
+                    >
+                      Enter
+                    </kbd>
+                    <input
+                      ref={gameChatInputRef}
+                      type="text"
+                      value={gameChatInput}
+                      onFocus={() => setGameChatOpen(true)}
+                      onChange={(e) => setGameChatInput(e.target.value)}
+                      placeholder='Press Enter to chat nearby · /w priya msg · /help IAM · /sit'
+                      aria-label="In-game proximity chat and slash commands"
+                      className="w-full sm:pl-16 pl-3 pr-3 py-1.5 rounded-lg text-xs border outline-none"
+                      style={{
+                        background: isDark ? 'rgba(11, 16, 34, 0.9)' : '#ffffff',
+                        borderColor: gameChatOpen ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                        color: 'var(--fp-text)',
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="fp-btn fp-pill-cta px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0"
+                  >
+                    Say
+                  </button>
+                </form>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {GAME_EMOTES.map((em) => (
+                    <button
+                      key={`emote-${em.key}`}
+                      type="button"
+                      onClick={() => triggerGameEmote(em)}
+                      title={`Hotkey ${em.key}: ${em.bubbleText}`}
+                      className="fp-btn px-2 py-1 rounded-lg text-[11px] font-mono border inline-flex items-center gap-1"
+                      style={{
+                        borderColor: 'var(--fp-border)',
+                        color: 'var(--fp-text)',
+                      }}
+                    >
+                      <span style={{ color: em.accent }}>{em.key}</span>
+                      <span>{em.label}</span>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => setFogOfWarEnabled((f) => !f)}
+                    className="fp-btn px-2.5 py-1 rounded-lg text-[11px] font-mono border"
+                    style={{
+                      background: fogOfWarEnabled ? 'var(--fp-accent-soft)' : 'transparent',
+                      borderColor: fogOfWarEnabled ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                      color: fogOfWarEnabled ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                    }}
+                  >
+                    Fog: {fogOfWarEnabled ? 'ON' : 'OFF'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setQuestHudOpen((q) => !q)}
+                    className="fp-btn px-2.5 py-1 rounded-lg text-[11px] font-mono border"
+                    style={{
+                      background: questHudOpen ? 'rgba(16, 185, 129, 0.14)' : 'transparent',
+                      borderColor: questHudOpen ? 'rgba(16, 185, 129, 0.45)' : 'var(--fp-border)',
+                      color: questHudOpen ? '#34d399' : 'var(--fp-text-muted)',
+                    }}
+                  >
+                    Quests {completedQuestsCount}/{activeGameQuests.length}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Map Legend */}
           <div className="flex flex-wrap items-center justify-between gap-3 text-[11px]" style={{ color: 'var(--fp-text-muted)' }}>
