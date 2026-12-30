@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, LocateFixed, MapPinOff, Share2, ShieldCheck, Wifi, WifiOff } from 'lucide-react';
+import { Check, Copy, LocateFixed, Mail, MapPinOff, Share2, ShieldCheck, Wifi, WifiOff, X } from 'lucide-react';
 import { DEFAULT_CAMPUS_PERIMETER } from '../engine/geofence';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
@@ -19,18 +19,41 @@ export const PrivacyGeofenceBar: React.FC = () => {
   const [gpsNotice, setGpsNotice] = useState<string | null>(null);
   const [gpsError, setGpsError] = useState<boolean>(false);
   const [checkingGps, setCheckingGps] = useState(false);
+  const [invitePanelOpen, setInvitePanelOpen] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [ttlMinutes, setTtlMinutes] = useState<60 | 120 | 240>(120);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
 
-  const handleCopyInvite = () => {
-    const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://floorpulse.amplify.app';
-    const inviteText = `Join our campus floor on FloorPulse (Privacy-First Office OS on AWS): ${shareUrl}`;
+  const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://floorpulse.amplify.app';
+  const inviteText = `Join our campus floor on FloorPulse (Privacy-First Office OS on AWS): ${shareUrl}`;
+
+  const handleCopyInvite = async () => {
+    let copied = false;
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(inviteText);
+      try {
+        await navigator.clipboard.writeText(inviteText);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied && typeof document !== 'undefined') {
+      const ta = document.createElement('textarea');
+      ta.value = inviteText;
+      ta.setAttribute('readonly', 'true');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        // Ignore fallback copy errors
+      }
+      document.body.removeChild(ta);
     }
     setCopiedInvite(true);
-    window.setTimeout(() => setCopiedInvite(false), 2400);
+    window.setTimeout(() => setCopiedInvite(false), 2600);
   };
 
   const handleRealGpsCheck = () => {
@@ -142,16 +165,20 @@ export const PrivacyGeofenceBar: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={handleCopyInvite}
+            onClick={() => {
+              setInvitePanelOpen((o) => !o);
+              void handleCopyInvite();
+            }}
+            aria-expanded={invitePanelOpen}
             className="fp-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap"
-            style={{ color: 'var(--fp-text-muted)' }}
+            style={{ color: invitePanelOpen ? 'var(--fp-cyan)' : 'var(--fp-text-muted)' }}
           >
             {copiedInvite ? (
               <Check className="h-3.5 w-3.5 text-emerald-400" />
             ) : (
               <Share2 className="h-3.5 w-3.5" style={{ color: 'var(--fp-cyan)' }} />
             )}
-            <span>{copiedInvite ? 'Copied' : 'Invite'}</span>
+            <span>{copiedInvite ? 'Link Copied' : 'Invite'}</span>
           </button>
 
           <button
@@ -193,6 +220,64 @@ export const PrivacyGeofenceBar: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {invitePanelOpen && (
+        <div
+          role="region"
+          aria-label="Invite teammates to FloorPulse"
+          className="max-w-7xl mx-auto mt-2 p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2.5"
+          style={{
+            background: theme === 'dark' ? 'rgba(14, 24, 46, 0.92)' : '#f0f9ff',
+            borderColor: 'rgba(34, 211, 238, 0.4)',
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
+            <span className="font-mono text-[11px] font-bold text-cyan-400 shrink-0">
+              Invite Teammates:
+            </span>
+            <input
+              type="text"
+              readOnly
+              value={shareUrl}
+              aria-label="FloorPulse live invite link"
+              onFocus={(e) => e.currentTarget.select()}
+              className="flex-1 min-w-[200px] max-w-sm px-2.5 py-1 rounded-lg border text-[11px] font-mono outline-none"
+              style={{
+                background: theme === 'dark' ? 'rgba(5, 8, 20, 0.8)' : '#ffffff',
+                borderColor: 'var(--fp-border)',
+                color: 'var(--fp-text)',
+              }}
+            />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleCopyInvite()}
+              className="fp-btn fp-pill-cta px-3 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1"
+            >
+              {copiedInvite ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copiedInvite ? 'Copied!' : 'Copy Link'}
+            </button>
+            <a
+              href={`mailto:?subject=${encodeURIComponent('Join me on FloorPulse')}&body=${encodeURIComponent(inviteText)}`}
+              className="fp-btn px-3 py-1 rounded-lg text-[11px] font-semibold border inline-flex items-center gap-1"
+              style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
+            >
+              <Mail className="h-3 w-3 text-cyan-400" />
+              Email Invite
+            </a>
+            <button
+              type="button"
+              onClick={() => setInvitePanelOpen(false)}
+              aria-label="Close invite bar"
+              className="p-1 rounded-md hover:opacity-80"
+              style={{ color: 'var(--fp-text-muted)' }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {gpsNotice && (
         <div

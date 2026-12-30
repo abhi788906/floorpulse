@@ -101,28 +101,81 @@ export interface ProximityLogEntry {
   meta?: string;
 }
 
+const PERSONA_REPLIES: Record<
+  string,
+  { coffee: string; help: string; greet: string; general: string }
+> = {
+  'col-priya': {
+    coffee: 'Just wrapping an IAM review — see you at the espresso bar in 5!',
+    help: 'Happy to pair on AWS IAM or Terraform — pull up a chair!',
+    greet: 'Hey! Good to see you on Floor 4 today.',
+    general: 'Ping me if you want a quick architecture sanity-check.',
+  },
+  'col-rohan': {
+    coffee: 'Grabbing masala chai from Floor 1 bakery — want a samosa too?',
+    help: 'Can help debug Kubernetes or CI pipelines right after this standup.',
+    greet: 'Yo! How is the sprint looking on your end?',
+    general: 'Always down for a quick 5-minute whiteboard session!',
+  },
+  'col-ananya': {
+    coffee: 'Already brewed pour-over at the lounge — come grab a cup!',
+    help: 'I can walk through React / accessibility tokens whenever you are ready.',
+    greet: 'Hey there! Loving the quiet energy on this floor today.',
+    general: 'Drop a sticky note on my desk anytime if I step away.',
+  },
+  'col-vikram': {
+    coffee: 'Filter coffee run? I am in right after this deployment finishes.',
+    help: 'Bring your Terraform plan over — happy to review security rules.',
+    greet: 'Hey! Welcome back to campus.',
+    general: 'Let me know if you need a second pair of eyes on anything.',
+  },
+  'col-kavya': {
+    coffee: 'Let’s do a quick tea break on the Floor 5 terrace!',
+    help: 'Need payroll, onboarding, or HR guidance? Walk right over.',
+    greet: 'Hi! Hope your week is off to a smooth start.',
+    general: 'Always happy to help connect you with the right team.',
+  },
+};
+
 export function pickNearbyColleagueReply(
   nearby: ColleaguePin[],
   spokenText: string,
 ): { colleague: ColleaguePin; reply: string } | null {
-  const openPeers = nearby.filter(
-    (c) => c.status === 'OPEN' || c.status === 'COFFEE' || c.status === 'TREATS' || c.status === 'CARPOOL',
+  // Never fabricate a bot reply on behalf of a real signed-in multiplayer human (`live-*`)!
+  const openSamplePeers = nearby.filter(
+    (c) =>
+      !c.id.startsWith('live-') &&
+      (c.status === 'OPEN' || c.status === 'COFFEE' || c.status === 'TREATS' || c.status === 'CARPOOL'),
   );
-  if (openPeers.length === 0) return null;
+  if (openSamplePeers.length === 0) return null;
 
   const lower = spokenText.toLowerCase();
-  const responder = openPeers[0];
+  const responder = openSamplePeers[0];
+  const profile = PERSONA_REPLIES[responder.id];
+  const primarySkill = responder.skills[0] || responder.role;
 
-  if (lower.includes('coffee') || lower.includes('chai')) {
-    return { colleague: responder, reply: 'Count me in! Meet you at the lounge.' };
+  if (lower.includes('coffee') || lower.includes('chai') || lower.includes('tea')) {
+    return {
+      colleague: responder,
+      reply: profile?.coffee ?? `On my way to ${responder.floorId} pantry — catch you there!`,
+    };
   }
   if (lower.includes('help') || lower.includes('iam') || lower.includes('terraform') || lower.includes('stuck')) {
-    return { colleague: responder, reply: 'I have 10 mins free — walk over!' };
+    return {
+      colleague: responder,
+      reply: profile?.help ?? `I can help with ${primarySkill} — walk over for 10 mins!`,
+    };
   }
   if (lower.includes('wave') || lower.includes('hi') || lower.includes('hey') || lower.includes('hello')) {
-    return { colleague: responder, reply: `Hey! Welcome to ${responder.floorId}.` };
+    return {
+      colleague: responder,
+      reply: profile?.greet ?? `Hey from ${responder.floorId}! (${responder.role})`,
+    };
   }
-  return { colleague: responder, reply: 'Heard you nearby — happy to sync!' };
+  return {
+    colleague: responder,
+    reply: profile?.general ?? `Heard you nearby on ${responder.floorId} — happy to chat about ${primarySkill}!`,
+  };
 }
 
 export interface ActiveGameQuest {
