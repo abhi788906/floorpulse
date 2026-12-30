@@ -177,8 +177,11 @@ describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injecti
     expect(authModalSrc).not.toContain('disabled={busy || !cognitoReady}');
     expect(liveArchSrc).toContain('us-east-1');
     expect(liveArchSrc).toContain('aurora-pg17');
+    expect(liveArchSrc).toContain('break-all');
     expect(liveArchSrc).not.toContain('On-Demand DynamoDB');
     expect(liveArchSrc).not.toContain('ap-south-1');
+    expect(liveArchSrc).not.toContain('amplify-gen2');
+    expect(safetyModalSrc).not.toContain('allow.owner()');
   });
 
   it('enforces PostgreSQL 17 RLS for live multiplayer campus chat & supports live peers in QuickMapChatDrawer', () => {

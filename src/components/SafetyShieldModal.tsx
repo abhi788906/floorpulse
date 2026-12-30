@@ -135,7 +135,7 @@ export const SafetyShieldPanel: React.FC = () => {
                 Confidential Workplace Safety &amp; Harassment Shield
               </h2>
               <p className="text-xs" style={{ color: 'var(--fp-text-muted)' }}>
-                Anonymous by default &middot; Owner-scoped Amplify privacy (<code className="font-mono">allow.owner()</code>)
+                Anonymous by default &middot; Owner-scoped PostgreSQL 17 RLS (<code className="font-mono">owner_id = auth.uid()</code>)
               </p>
             </div>
           </div>
@@ -380,7 +380,7 @@ export const SafetyShieldPanel: React.FC = () => {
                   ? `Ethics Anonymized Queue (${safetyReports.length})`
                   : `Your Private Case Receipts (${safetyReports.length})`}
               </span>
-              <span className="text-emerald-400">allow.owner()</span>
+              <span className="text-emerald-400">PostgreSQL 17 RLS</span>
             </div>
             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
               {safetyReports.map((rep) => {

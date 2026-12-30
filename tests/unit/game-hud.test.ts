@@ -56,14 +56,19 @@ describe('Playable RPG Map HUD Engine (Enter-to-Chat, Whispers, Proximity & Ques
     expect(nearby.every((c) => c.floorId === 'F4')).toBe(true);
   });
 
-  it('generates contextual nearby colleague replies only from open teammates', () => {
-    const openPeer = INITIAL_COLLEAGUES.find((c) => c.status === 'OPEN')!;
+  it('generates distinct per-colleague replies and never fakes replies for live humans', () => {
+    const openPeers = INITIAL_COLLEAGUES.filter((c) => c.status === 'OPEN');
     const focusPeer = INITIAL_COLLEAGUES.find((c) => c.status === 'DEEP_FOCUS')!;
+    const liveHuman = { ...openPeers[0], id: 'live-real-user-123' };
 
     expect(pickNearbyColleagueReply([focusPeer], 'hi')).toBeNull();
-    const reply = pickNearbyColleagueReply([focusPeer, openPeer], 'Anyone want coffee?');
-    expect(reply?.colleague.id).toBe(openPeer.id);
-    expect(reply?.reply.toLowerCase()).toContain('lounge');
+    expect(pickNearbyColleagueReply([liveHuman], 'Anyone want chai?')).toBeNull();
+
+    const r1 = pickNearbyColleagueReply([openPeers[0]], 'Anyone want chai?');
+    const r2 = pickNearbyColleagueReply([openPeers[1]], 'Anyone want chai?');
+    expect(r1).not.toBeNull();
+    expect(r2).not.toBeNull();
+    expect(r1?.reply).not.toBe(r2?.reply);
   });
 
   it('tracks cooperative quests without individual leaderboards', () => {

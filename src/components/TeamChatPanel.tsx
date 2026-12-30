@@ -49,6 +49,8 @@ export const TeamChatPanel: React.FC = () => {
     jiraTickets,
     activeChatChannelId,
     setActiveChatChannelId,
+    liveCampusPeers,
+    sendLiveCampusMessage,
   } = useFloorPulse();
 
   const [chatSearch, setChatSearch] = useState('');
@@ -167,6 +169,18 @@ export const TeamChatPanel: React.FC = () => {
         sentAtIso: new Date(now.getTime() + 1000).toISOString(),
       },
     ]);
+
+    const matchedLivePeer = liveCampusPeers.find(
+      (p) => p.display_name.toLowerCase() === inviteeName.toLowerCase(),
+    );
+    if (matchedLivePeer && session.mode === 'AMPLIFY_AUTH') {
+      void sendLiveCampusMessage({
+        channelType: 'WHISPER',
+        recipientId: matchedLivePeer.owner_id,
+        recipientName: matchedLivePeer.display_name,
+        body: `Invited you to ${activeChannel.name} (History: ${policyLabel}).`,
+      });
+    }
 
     setInviteOpen(false);
   };
@@ -597,6 +611,11 @@ export const TeamChatPanel: React.FC = () => {
                   className="rounded-lg border px-2.5 py-1.5 text-xs bg-transparent"
                   style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text)' }}
                 >
+                  {liveCampusPeers.map((p) => (
+                    <option key={`live-inv-${p.owner_id}`} value={p.display_name} style={{ color: '#0f172a' }}>
+                      {p.display_name} (Live · F{p.floor})
+                    </option>
+                  ))}
                   {INITIAL_COLLEAGUES.map((c) => (
                     <option key={c.id} value={c.name} style={{ color: '#0f172a' }}>
                       {c.name} ({c.floorId} · {c.role})

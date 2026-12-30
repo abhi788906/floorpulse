@@ -166,6 +166,34 @@ async function main() {
     const wipeOverridesGraceOk = (peerAfterWipe.data?.length ?? 0) === 0;
     console.log('10) Multiplayer LOGGED_OUT 3m grace visible & off-campus wipe hides immediately:', loggedOutGraceOk && wipeOverridesGraceOk);
 
+    // 9. Live Campus Chat RLS Proof: anon blocked; private DM between A & B invisible to C!
+    const anonChat = await anon.from('campus_live_messages').select('body');
+    const anonChatBlocked = Boolean(anonChat.error);
+    await userA.client.from('campus_live_messages').insert({
+      channel_type: 'DM',
+      floor: 4,
+      sender_id: userA.userId,
+      sender_name: 'Arjun',
+      recipient_id: userB.userId,
+      recipient_name: 'Priya',
+      body: `Private DM ${runId}`,
+    });
+    const bReadsDm = await userB.client
+      .from('campus_live_messages')
+      .select('body')
+      .eq('sender_id', userA.userId)
+      .eq('recipient_id', userB.userId);
+    const cReadsDm = await userC.client
+      .from('campus_live_messages')
+      .select('body')
+      .eq('sender_id', userA.userId)
+      .eq('recipient_id', userB.userId);
+    const liveChatRlsOk =
+      anonChatBlocked &&
+      (bReadsDm.data?.length ?? 0) >= 1 &&
+      (cReadsDm.data?.length ?? 0) === 0;
+    console.log('11) Live campus_live_messages RLS (anon blocked, B reads DM, C sees 0):', liveChatRlsOk);
+
     const allPassed =
       anonOk &&
       directIsolated &&
@@ -177,8 +205,9 @@ async function main() {
       selfJoinBlocked &&
       ethicsQueueProtected &&
       loggedOutGraceOk &&
-      wipeOverridesGraceOk;
-    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 10 KERNEL PROOFS PASSED' : 'FAILED');
+      wipeOverridesGraceOk &&
+      liveChatRlsOk;
+    console.log('\nRLS VERIFICATION RESULT:', allPassed ? 'ALL 11 KERNEL PROOFS PASSED' : 'FAILED');
     process.exitCode = allPassed ? 0 : 1;
   } finally {
     // Clean up test rows by owner key
@@ -186,6 +215,7 @@ async function main() {
     await userB.client.from('blind_kpi_hashes').delete().eq('owner_id', userB.userId);
     await userC.client.from('blind_kpi_hashes').delete().eq('owner_id', userC.userId);
     await userA.client.from('employee_presence').delete().eq('owner_id', userA.userId);
+    await userA.client.from('campus_live_messages').delete().eq('sender_id', userA.userId);
     console.log('Reminder: delete test users with aws amplifygen3 backend user delete --email <email> --yes');
   }
 }
