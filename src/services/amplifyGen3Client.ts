@@ -222,6 +222,7 @@ export interface Gen3LivePresenceRow {
   desk_y: number | null;
   aura: string;
   in_campus: boolean;
+  custom_status?: string | null;
   logged_out_at?: string | null;
   updated_at?: string | null;
 }
@@ -231,10 +232,63 @@ export async function gen3FetchActiveCampusPresence(): Promise<Gen3LivePresenceR
   if (!client) return [];
   const { data, error } = await client
     .from('employee_presence')
-    .select('owner_id, display_name, role_title, floor, desk_x, desk_y, aura, in_campus, logged_out_at, updated_at')
+    .select(
+      'owner_id, display_name, role_title, floor, desk_x, desk_y, aura, in_campus, custom_status, logged_out_at, updated_at',
+    )
     .eq('in_campus', true);
   if (error || !Array.isArray(data)) return [];
   return data as Gen3LivePresenceRow[];
+}
+
+export interface Gen3CampusMessageRow {
+  id: number;
+  channel_type: 'PROXIMITY' | 'WHISPER' | 'DM' | 'STICKY_NOTE';
+  floor: number;
+  sender_id: string;
+  sender_name: string;
+  recipient_id: string | null;
+  recipient_name: string | null;
+  body: string;
+  created_at: string;
+}
+
+export async function gen3SendCampusMessage(input: {
+  channelType: 'PROXIMITY' | 'WHISPER' | 'DM' | 'STICKY_NOTE';
+  floor: number;
+  senderName: string;
+  recipientId?: string | null;
+  recipientName?: string | null;
+  body: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const client = getGen3Backend();
+  if (!client) return { ok: false, error: 'Backend offline' };
+  const user = await gen3GetSession();
+  if (!user) return { ok: false, error: 'Not signed in' };
+
+  const ttlMs = input.channelType === 'PROXIMITY' ? 15 * 60_000 : 24 * 60 * 60_000;
+  const { error } = await client.from('campus_live_messages').insert({
+    channel_type: input.channelType,
+    floor: input.floor,
+    sender_id: user.id,
+    sender_name: input.senderName.trim() || user.name || 'Teammate',
+    recipient_id: input.recipientId ?? null,
+    recipient_name: input.recipientName ?? null,
+    body: input.body.trim().slice(0, 280),
+    expires_at: new Date(Date.now() + ttlMs).toISOString(),
+  });
+  return { ok: !error, error: error?.message };
+}
+
+export async function gen3FetchLiveCampusMessages(limit = 50): Promise<Gen3CampusMessageRow[]> {
+  const client = getGen3Backend();
+  if (!client) return [];
+  const { data, error } = await client
+    .from('campus_live_messages')
+    .select('id, channel_type, floor, sender_id, sender_name, recipient_id, recipient_name, body, created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error || !Array.isArray(data)) return [];
+  return (data as Gen3CampusMessageRow[]).reverse();
 }
 
 export async function gen3MarkLoggedOut(): Promise<{ ok: boolean; error?: string }> {

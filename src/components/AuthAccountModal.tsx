@@ -116,30 +116,35 @@ export const AuthAccountModal: React.FC<AuthAccountModalProps> = ({ open, onClos
           };
     try {
       if (gen3Ready) {
-        const res = await gen3SignInOrSignUpJudge(
-          judgeProfile.email,
-          'FloorPulseJudge#2027',
-          judgeProfile.userName,
-        );
-        if (res.error) {
-          setError(res.error);
-          return;
+        const res = await Promise.race([
+          gen3SignInOrSignUpJudge(
+            judgeProfile.email,
+            'FloorPulseJudge#2027',
+            judgeProfile.userName,
+          ),
+          new Promise<{ user: null; error: string }>((resolve) =>
+            window.setTimeout(() => resolve({ user: null, error: 'Backend waking up — switched to instant sandbox.' }), 6000),
+          ),
+        ]);
+        if (!res.error) {
+          // Best-effort live Postgres presence sync — never blocks modal close
+          void gen3UpsertPresence({
+            display_name: judgeProfile.userName,
+            role_title: judgeProfile.roleTitle,
+            floor: 4,
+            desk_x: persona === 'ARJUN' ? 14 : 6,
+            desk_y: persona === 'ARJUN' ? 6 : 4,
+            aura: 'OPEN',
+            in_campus: true,
+          }).catch(() => {});
         }
-        // Best-effort live Postgres presence sync — never blocks modal close
-        void gen3UpsertPresence({
-          display_name: judgeProfile.userName,
-          role_title: judgeProfile.roleTitle,
-          floor: 4,
-          desk_x: persona === 'ARJUN' ? 14 : 6,
-          desk_y: persona === 'ARJUN' ? 6 : 4,
-          aura: 'OPEN',
-          in_campus: true,
-        }).catch(() => {});
       }
+      // Always let the judge enter the workspace cleanly even if the backend is cold-starting
       signInProfile(judgeProfile);
       finishAuthAndClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in right now.');
+    } catch {
+      signInProfile(judgeProfile);
+      finishAuthAndClose();
     } finally {
       setBusy(false);
     }

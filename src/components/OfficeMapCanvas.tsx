@@ -292,7 +292,10 @@ export const OfficeMapCanvas: React.FC = () => {
     blindKpiMatches,
     toggleCoLearnOptIn,
     openQuickChat,
+    currentGen3UserId,
     liveCampusPeers,
+    liveCampusMessages,
+    sendLiveCampusMessage,
     liveMutualMatches,
   } = useFloorPulse();
   const grid = useMemo(() => buildOfficeGrid(), []);
@@ -428,8 +431,63 @@ export const OfficeMapCanvas: React.FC = () => {
     [visitedRooms.length, collectiveHelps, activeHelpFlag, stickyNotes.length],
   );
 
+  const seenLiveMsgIdsRef = useRef<Set<number>>(new Set());
+
+  // Surface incoming real-time PostgreSQL 17 messages from other signed-in teammates
+  // as live floating RPG speech bubbles above their avatars + in the 3-line Proximity Feed!
+  useEffect(() => {
+    if (liveCampusMessages.length === 0) return;
+    // Seed initial history IDs on first hydration so old messages don't flood bubbles on reload
+    if (seenLiveMsgIdsRef.current.size === 0) {
+      for (const m of liveCampusMessages) {
+        seenLiveMsgIdsRef.current.add(m.id);
+      }
+      const recent = liveCampusMessages.slice(-3);
+      if (recent.length > 0) {
+        setProximityFeed(
+          recent.map((m) => ({
+            id: `pg-init-${m.id}`,
+            kind: m.channel_type === 'WHISPER' || m.channel_type === 'DM' ? 'WHISPER' : 'PROXIMITY',
+            author: m.sender_name.split(' ')[0],
+            text: m.body,
+            meta: m.channel_type === 'PROXIMITY' ? `F${m.floor} live` : 'private',
+          })),
+        );
+      }
+      return;
+    }
+
+    for (const m of liveCampusMessages) {
+      if (seenLiveMsgIdsRef.current.has(m.id)) continue;
+      seenLiveMsgIdsRef.current.add(m.id);
+      if (m.sender_id === currentGen3UserId) continue;
+
+      const isPrivate = m.channel_type === 'WHISPER' || m.channel_type === 'DM';
+      spawnSpeechBubble(
+        `live-${m.sender_id}`,
+        m.sender_name,
+        isPrivate ? `[Private] ${m.body}` : m.body,
+        isPrivate ? '#c084fc' : '#34d399',
+        8500,
+      );
+      appendProximityLog({
+        kind: isPrivate ? 'WHISPER' : 'PROXIMITY',
+        author: isPrivate ? `From ${m.sender_name.split(' ')[0]}` : m.sender_name.split(' ')[0],
+        text: m.body,
+        meta: isPrivate ? 'live DM' : `F${m.floor} live`,
+      });
+    }
+  }, [liveCampusMessages, currentGen3UserId, spawnSpeechBubble, appendProximityLog]);
+
   const liveColleagues = useMemo(() => {
-    const base = INITIAL_COLLEAGUES.map((c) =>
+    const liveFirstNames = new Set(
+      liveCampusPeers
+        .filter((p) => p.in_campus && p.aura !== 'INVISIBLE')
+        .map((p) => p.display_name.trim().split(' ')[0].toLowerCase()),
+    );
+    const base = INITIAL_COLLEAGUES.filter(
+      (c) => !liveFirstNames.has(c.name.trim().split(' ')[0].toLowerCase()),
+    ).map((c) =>
       strategyMeetingActive && c.id === 'col-meera'
         ? {
             ...c,
@@ -813,6 +871,12 @@ export const OfficeMapCanvas: React.FC = () => {
       if (!geofence.monitoringActive || !deskRef.current) return;
       spawnSpeechBubble('SELF', session.userName, `[${emote.badge}] ${emote.bubbleText}`, emote.accent, 6000);
       setProximityMessagesSent((n) => n + 1);
+      if (session.mode === 'AMPLIFY_AUTH') {
+        void sendLiveCampusMessage({
+          channelType: 'PROXIMITY',
+          body: `[${emote.badge}] ${emote.bubbleText}`,
+        });
+      }
       const nearby = findNearbyColleagues(liveColleagues, userFloor, deskRef.current);
       appendProximityLog({
         kind: 'EMOTE',
@@ -887,6 +951,14 @@ export const OfficeMapCanvas: React.FC = () => {
         }
         setProximityMessagesSent((n) => n + 1);
         spawnSpeechBubble('SELF', session.userName, `→ ${target.name.split(' ')[0]}: ${parsed.text}`, '#a78bfa', 6500);
+        if (session.mode === 'AMPLIFY_AUTH' && target.id.startsWith('live-')) {
+          void sendLiveCampusMessage({
+            channelType: 'WHISPER',
+            recipientId: target.id.slice('live-'.length),
+            recipientName: target.name,
+            body: parsed.text,
+          });
+        }
         appendProximityLog({
           kind: 'WHISPER',
           author: `To ${target.name.split(' ')[0]}`,
@@ -896,11 +968,17 @@ export const OfficeMapCanvas: React.FC = () => {
         return;
       }
 
-      // Proximity chat (heard by colleagues within 5 Manhattan tiles + synced live to self status note)
+      // Proximity chat (heard by colleagues within 5 Manhattan tiles + persisted live to PostgreSQL 17!)
       const nearby = findNearbyColleagues(liveColleagues, userFloor, deskRef.current);
       setProximityMessagesSent((n) => n + 1);
       spawnSpeechBubble('SELF', session.userName, parsed.text, '#22d3ee', 7500);
       updateSelfPresence(selfStatus, parsed.text);
+      if (session.mode === 'AMPLIFY_AUTH') {
+        void sendLiveCampusMessage({
+          channelType: 'PROXIMITY',
+          body: parsed.text,
+        });
+      }
       appendProximityLog({
         kind: 'PROXIMITY',
         author: session.userName.split(' ')[0],
@@ -2303,9 +2381,11 @@ export const OfficeMapCanvas: React.FC = () => {
                           ? isVisible
                             ? 0.52
                             : 0.2
-                          : isVisible
+                          : col.id.startsWith('live-')
                             ? 1
-                            : 0.3
+                            : isVisible
+                              ? 1
+                              : 0.3
                       }
                       onClick={() => handleSelectColleague(col)}
                     />
