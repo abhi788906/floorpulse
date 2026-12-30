@@ -12,6 +12,7 @@ import commuteDrawerSrc from '../../src/components/SafeCommuteDrawer.tsx?raw';
 import safetyModalSrc from '../../src/components/SafetyShieldModal.tsx?raw';
 import homeLandingSrc from '../../src/components/HomeLandingPage.tsx?raw';
 import liveArchSrc from '../../src/components/LiveAmplifyArchitecture.tsx?raw';
+import keepaliveYml from '../../.github/workflows/amplify-keepalive.yml?raw';
 import {
   BLIND_DIGEST_VERSION,
   getCurrentEpochSalt,
@@ -186,5 +187,10 @@ describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injecti
     expect(liveChatSql).toContain('recipient_id = (select auth.uid())');
     expect(quickChatSrc).toContain('liveCampusPeers');
     expect(quickChatSrc).toContain('sendLiveCampusMessage');
+
+    // Keep-alive workflow pings real Amplify Gen 3 production & /health daily (prevents 7-day Basic plan auto-pause)
+    expect(keepaliveYml).toContain('https://floorpulse.amplify.app');
+    expect(keepaliveYml).toContain('https://floorpulse.backend.amplify.app/health');
+    expect(keepaliveYml).not.toContain('ap-south-1');
   });
 });
