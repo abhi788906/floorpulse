@@ -1,94 +1,94 @@
 <mxfile>
-  <diagram id="nWflbbhB6SJxZ4CDf0Oy" name="Page-1">
-    <mxGraphModel dx="1280" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="720" background="#050814">
-  <root>
-    <mxCell id="0"/>
-    <mxCell id="1" parent="0"/>
+  <diagram id="nWflbbhB6SJxZ4CDf0Oy" name="FloorPulse-Amplify-Gen3-Architecture">
+    <mxGraphModel dx="1280" dy="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1240" pageHeight="620" background="#050814">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
 
-    <!-- Title Banner -->
-    <mxCell id="title" value="FloorPulse — Privacy-First Corporate Office OS on AWS Amplify (Zero-Key DevSecOps)" style="text;html=1;align=left;verticalAlign=middle;fontSize=18;fontStyle=1;fontColor=#ffffff;strokeColor=none;fillColor=none;" vertex="1" parent="1">
-      
-    <mxGeometry x="30" y="16" width="890" height="32" as="geometry" /></mxCell>
-    <mxCell id="subtitle" value="Live URL: https://main.dofwsur3zv69d.amplifyapp.com  |  Region: ap-south-1  |  Idle Cost: $0.00/mo (AWS Free Tier)" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#38bdf8;strokeColor=none;fillColor=none;" vertex="1" parent="1">
-      
-    <mxGeometry x="30" y="46" width="890" height="22" as="geometry" /></mxCell>
+        <!-- Title Banner -->
+        <mxCell id="title" value="FloorPulse — Privacy-First Workplace Coordination on AWS Amplify Gen 3 (PostgreSQL 17 RLS)" style="text;html=1;align=left;verticalAlign=middle;fontSize=18;fontStyle=1;fontColor=#ffffff;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="30" y="16" width="1160" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="Live URL: https://floorpulse.amplify.app  |  Region: us-east-1  |  Plan: Amplify Gen 3 Basic Free ($0.00/mo · 1 ACU cap)" style="text;html=1;align=left;verticalAlign=middle;fontSize=12;fontColor=#38bdf8;strokeColor=none;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="30" y="46" width="1160" height="22" as="geometry" />
+        </mxCell>
 
-    <!-- Group 1: Client & Privacy Engine -->
-    <mxCell id="grp_client" value="1. Employee Browser (Zero Off-Campus Tracking)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#22d3ee;strokeWidth=1.5;fontColor=#22d3ee;fontSize=13;fontStyle=1;" vertex="1" parent="1">
-      
-    <mxGeometry x="30" y="90" width="280" height="440" as="geometry" /></mxCell>
-    <mxCell id="c_map" value="Top-Down 20x14 Office Map&#xa;A* Shortest-Path Router&#xa;Skill Search + Status Auras" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#38bdf8;fontColor=#ffffff;fontSize=12;" vertex="1" parent="grp_client">
-      <mxGeometry x="20" y="48" width="240" height="72" as="geometry"/>
-    </mxCell>
-    <mxCell id="c_geo" value="Haversine 180m GPS + Wi-Fi Guard&#xa;Auto-Wipes deskCoords = null&#xa;Outside Office Perimeter" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#f59e0b;fontColor=#fde68a;fontSize=12;" vertex="1" parent="grp_client">
-      
-    <mxGeometry x="20" y="150" width="240" height="76" as="geometry" /></mxCell>
-    <mxCell id="c_commute" value="Safe Commute &amp; Carpool Hub&#xa;Company Cab + HTTPS Uber/Ola&#xa;Reached Home + 1-Click SOS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#10b981;fontColor=#a7f3d0;fontSize=12;" vertex="1" parent="grp_client">
-      
-    <mxGeometry x="20" y="246" width="240" height="76" as="geometry" /></mxCell>
-    <mxCell id="c_kpi" value="KPI Promotion Mindmap&#xa;Anti-Burnout Workload Guard&#xa;Anonymous Safety Shield" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#6366f1;fontColor=#c7d2fe;fontSize=12;" vertex="1" parent="grp_client">
-      
-    <mxGeometry x="20" y="342" width="240" height="76" as="geometry" /></mxCell>
+        <!-- Group 1: Employee Browser & Client Safeguards -->
+        <mxCell id="grp_client" value="1. Employee Browser (Zero Off-Campus Tracking)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#22d3ee;strokeWidth=1.5;fontColor=#22d3ee;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="30" y="90" width="280" height="440" as="geometry" />
+        </mxCell>
+        <mxCell id="c_map" value="3-Floor Interactive RPG Map (F1 · F4 · F5)&#xa;Cached A* Routing + East Lift&#xa;Enter Chat · /w Whispers · 1-5 Emotes" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#38bdf8;fontColor=#ffffff;fontSize=11.5;" vertex="1" parent="grp_client">
+          <mxGeometry x="20" y="48" width="240" height="76" as="geometry"/>
+        </mxCell>
+        <mxCell id="c_geo" value="180m Haversine Geofence Trigger&#xa;Calls wipe_my_presence() RPC&#xa;0 Bytes Coords in localStorage" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#f59e0b;fontColor=#fde68a;fontSize=11.5;" vertex="1" parent="grp_client">
+          <mxGeometry x="20" y="148" width="240" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="c_commute" value="Voluntary Safe Commute &amp; Carpool&#xa;4-Digit Cab OTP · Arrival Wipe&#xa;Honest tel:112 / sms: Quick-Dial" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#10b981;fontColor=#a7f3d0;fontSize=11.5;" vertex="1" parent="grp_client">
+          <mxGeometry x="20" y="246" width="240" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="c_kpi" value="Employee-Owned KPI Mindmap&#xa;PBKDF2-SHA256 (100k) Blind Hash&#xa;AES-256-GCM Per-Session Pod Chat" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#6366f1;fontColor=#c7d2fe;fontSize=11.5;" vertex="1" parent="grp_client">
+          <mxGeometry x="20" y="344" width="240" height="76" as="geometry" />
+        </mxCell>
 
-    <!-- Group 2: AWS Amplify Hosting & Edge Security -->
-    <mxCell id="grp_edge" value="2. AWS Amplify Hosting (ap-south-1 · Terraform)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#6366f1;strokeWidth=1.5;fontColor=#818cf8;fontSize=13;fontStyle=1;" vertex="1" parent="1">
-      
-    <mxGeometry x="380" y="90" width="320" height="210" as="geometry" /></mxCell>
-    <mxCell id="a_cdn" value="Standalone aws_amplify_app (dofwsur3zv69d)&#xa;Global HTTPS CDN + SPA Rewrite&#xa;HSTS · X-Frame-Options: DENY · CSP object-src none" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#818cf8;fontColor=#ffffff;fontSize=12;" vertex="1" parent="grp_edge">
-      <mxGeometry x="20" y="48" width="280" height="76" as="geometry"/>
-    </mxCell>
-    <mxCell id="a_branch" value="aws_amplify_branch (main · PRODUCTION)&#xa;Local Artifact Zip Releases (0 GitHub Keys)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#38bdf8;fontColor=#e2e8f0;fontSize=11.5;" vertex="1" parent="grp_edge">
-      
-    <mxGeometry x="20" y="148" width="280" height="46" as="geometry" /></mxCell>
+        <!-- Group 2: AWS Amplify Gen 3 Hosting & Edge Security -->
+        <mxCell id="grp_edge" value="2. AWS Amplify Gen 3 Hosting (us-east-1)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#6366f1;strokeWidth=1.5;fontColor=#818cf8;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="380" y="90" width="320" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="a_cdn" value="https://floorpulse.amplify.app (amplify.jsonc)&#xa;React 19 + Vite SPA (57.6 KB gzipped entry)&#xa;HSTS · AWS WAF · Strict CSP object-src 'none'" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#818cf8;fontColor=#ffffff;fontSize=11.5;" vertex="1" parent="grp_edge">
+          <mxGeometry x="20" y="48" width="280" height="76" as="geometry"/>
+        </mxCell>
+        <mxCell id="a_branch" value="aws amplifygen3 deploy -e production&#xa;Zero GitHub Deploy Keys · Daily Keep-Alive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#38bdf8;fontColor=#e2e8f0;fontSize=11.5;" vertex="1" parent="grp_edge">
+          <mxGeometry x="20" y="144" width="280" height="48" as="geometry" />
+        </mxCell>
 
-    <!-- Group 3: AWS Amplify Gen 2 Backend -->
-    <mxCell id="grp_gen2" value="3. AWS Amplify Gen 2 Serverless Backend" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#10b981;strokeWidth=1.5;fontColor=#34d399;fontSize=13;fontStyle=1;" vertex="1" parent="1">
-      
-    <mxGeometry x="800" y="90" width="410" height="440" as="geometry" /></mxCell>
-    <mxCell id="g_cognito" value="Amazon Cognito (amplify/auth/resource.ts)&#xa;Corporate Email Authentication + JWT Claims" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#34d399;fontColor=#ffffff;fontSize=12;" vertex="1" parent="grp_gen2">
-      <mxGeometry x="20" y="48" width="370" height="62" as="geometry"/>
-    </mxCell>
-    <mxCell id="g_appsync" value="AWS AppSync GraphQL API (amplify/data/resource.ts)&#xa;Real-Time Subscriptions + Row-Level Auth Enforcement" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#22d3ee;fontColor=#ffffff;fontSize=12;" vertex="1" parent="grp_gen2">
-      
-    <mxGeometry x="20" y="142" width="370" height="64" as="geometry" /></mxCell>
-    <mxCell id="g_ddb_shared" value="Amazon DynamoDB — Workspace Models&#xa;ColleaguePresence (ephemeral) · CultureBeacon&#xa;CarpoolOffer · PromotionNode" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#38bdf8;fontColor=#e2e8f0;fontSize=11.5;" vertex="1" parent="grp_gen2">
-      
-    <mxGeometry x="20" y="230" width="370" height="82" as="geometry" /></mxCell>
-    <mxCell id="g_ddb_private" value="Amazon DynamoDB — Strict Owner-Scoped Vault&#xa;SafetyReport [allow.owner()] · CommuteTrip [allow.owner()]&#xa;Zero Peer/Manager Read Access · Anonymous-by-Default" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e1b4b;strokeColor=#f59e0b;strokeWidth=1.8;fontColor=#fde68a;fontSize=11.5;fontStyle=1;" vertex="1" parent="grp_gen2">
-      
-    <mxGeometry x="20" y="334" width="370" height="86" as="geometry" /></mxCell>
+        <!-- Group 3: AWS Amplify Gen 3 Managed Postgres 17 Backend -->
+        <mxCell id="grp_gen3" value="3. AWS Amplify Gen 3 Managed Backend (us-east-1)" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#10b981;strokeWidth=1.5;fontColor=#34d399;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="780" y="90" width="430" height="440" as="geometry" />
+        </mxCell>
+        <mxCell id="g_auth" value="Amplify Gen 3 Better Auth (emailAndPassword)&#xa;Scoped JWT Sessions → PostgreSQL (select auth.uid())" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#34d399;fontColor=#ffffff;fontSize=11.5;" vertex="1" parent="grp_gen3">
+          <mxGeometry x="20" y="48" width="390" height="62" as="geometry"/>
+        </mxCell>
+        <mxCell id="g_dataapi" value="Amplify Gen 3 Data API (floorpulse.backend.amplify.app)&#xa;Zero-Exposure private Schema Helpers + SECURITY DEFINER RPCs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#22d3ee;fontColor=#ffffff;fontSize=11.5;" vertex="1" parent="grp_gen3">
+          <mxGeometry x="20" y="136" width="390" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="g_pg_coord" value="Aurora PostgreSQL 17 — Live Coordination (5 Migrations)&#xa;employee_presence (3m logout grace · wipe_my_presence() SHA-256)&#xa;campus_live_messages (PROXIMITY / private WHISPER / DM RLS)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#38bdf8;fontColor=#e2e8f0;fontSize=11;" vertex="1" parent="grp_gen3">
+          <mxGeometry x="20" y="224" width="390" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="g_pg_vault" value="Aurora PostgreSQL 17 — Kernel Privacy Vault (20+ RLS Policies)&#xa;blind_kpi_hashes (owner-only · find_mutual_colearners() double opt-in)&#xa;safety_reports + safety_audit_log · pod_members invite-only cutoff" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e1b4b;strokeColor=#f59e0b;strokeWidth=1.8;fontColor=#fde68a;fontSize=11;fontStyle=1;" vertex="1" parent="grp_gen3">
+          <mxGeometry x="20" y="330" width="390" height="88" as="geometry" />
+        </mxCell>
 
-    <!-- Group 4: Zero-Key DevSecOps Pipeline -->
-    <mxCell id="grp_ci" value="4. Pre-Merge &amp; Local Zero-Key DevSecOps Pipeline" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#f59e0b;strokeWidth=1.5;fontColor=#fbbf24;fontSize=13;fontStyle=1;" vertex="1" parent="1">
-      
-    <mxGeometry x="380" y="330" width="320" height="200" as="geometry" /></mxCell>
-    <mxCell id="ci_pr" value="GitHub Actions PR &amp; Main Gate (5/5 Green)&#xa;Checkov · Semgrep SAST · Trivy · Vitest (20/20)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#fbbf24;fontColor=#ffffff;fontSize=11.5;" vertex="1" parent="grp_ci">
-      <mxGeometry x="20" y="48" width="280" height="58" as="geometry"/>
-    </mxCell>
-    <mxCell id="ci_local" value="scripts/devsecops_deploy.sh&#xa;Terraform Apply + dist.zip Upload + Post-Deploy Audit&#xa;0 SSH Deploy Keys · 0 GitHub Webhooks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#10b981;fontColor=#a7f3d0;fontSize=11.5;" vertex="1" parent="grp_ci">
-      <mxGeometry x="20" y="120" width="280" height="64" as="geometry"/>
-    </mxCell>
+        <!-- Group 4: DevSecOps & Adversarial Verification Pipeline -->
+        <mxCell id="grp_ci" value="4. DevSecOps CI &amp; Live Kernel RLS Verification" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#f59e0b;strokeWidth=1.5;fontColor=#fbbf24;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="380" y="330" width="320" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="ci_pr" value="Protected main CI (7/7 Green)&#xa;Vitest (71/71) · Playwright + axe-core WCAG AA&#xa;Checkov · Semgrep · Trivy · Gitleaks · 10/10 Gate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#fbbf24;fontColor=#ffffff;fontSize=11;" vertex="1" parent="grp_ci">
+          <mxGeometry x="20" y="48" width="280" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="ci_rls" value="tests/rls/verify-rls.mjs (11/11 Live Proofs)&#xa;3-Persona + anon Adversarial PostgreSQL 17 Tests&#xa;Blocks 1970 Pod Exploit &amp; Private Whisper Leaks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#10b981;fontColor=#a7f3d0;fontSize=11;" vertex="1" parent="grp_ci">
+          <mxGeometry x="20" y="124" width="280" height="62" as="geometry"/>
+        </mxCell>
 
-    <!-- Connectors -->
-    <mxCell id="e1" value="HTTPS TLS 1.3" style="strokeColor=#22d3ee;strokeWidth=2;fontColor=#22d3ee;fontSize=11;labelBackgroundColor=default;defaultLabelBackgroundColor=page;verticalAlign=bottom;labelPlacement=auto;edgeStyle=orthogonalEdgeStyle;rounded=0;libavoidRouting=1;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" source="c_map" target="a_cdn" parent="1">
-      
-    <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="345" y="174" /><mxPoint x="345" y="176" /></Array></mxGeometry></mxCell>
-    <mxCell id="e2" value="JWT Auth + GraphQL" style="strokeColor=#34d399;strokeWidth=2;fontColor=#34d399;fontSize=11;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;edgeStyle=orthogonalEdgeStyle;rounded=0;libavoidRouting=1;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" source="a_cdn" target="g_cognito" parent="1">
-      
-    <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="750" y="176" /><mxPoint x="750" y="169" /></Array></mxGeometry></mxCell>
-    <mxCell id="e3" value="Authorized" style="strokeColor=#34d399;strokeWidth=1.8;fontColor=#94a3b8;fontSize=10;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;edgeStyle=orthogonalEdgeStyle;rounded=0;libavoidRouting=1;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" source="g_cognito" target="g_appsync" parent="grp_gen2">
-      <mxGeometry relative="1" as="geometry"/>
-    </mxCell>
-    <mxCell id="e4" value="Signed Queries" style="strokeColor=#38bdf8;strokeWidth=1.8;fontColor=#94a3b8;fontSize=10;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;edgeStyle=orthogonalEdgeStyle;rounded=0;libavoidRouting=1;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" source="g_appsync" target="g_ddb_shared" parent="grp_gen2">
-      
-    <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="406" y="174" /><mxPoint x="406" y="271" /></Array></mxGeometry></mxCell>
-    <mxCell id="e5" value="allow.owner() Only" style="strokeColor=#f59e0b;strokeWidth=2;fontColor=#fbbf24;fontSize=10;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;edgeStyle=orthogonalEdgeStyle;rounded=0;libavoidRouting=1;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" source="g_appsync" target="g_ddb_private" parent="grp_gen2">
-      
-    <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="420" y="174" /><mxPoint x="420" y="377" /></Array></mxGeometry></mxCell>
-    <mxCell id="e6" value="dist.zip Direct Deploy" style="strokeColor=#fbbf24;strokeWidth=2;fontColor=#fbbf24;fontSize=11;labelBackgroundColor=default;defaultLabelBackgroundColor=page;labelPlacement=auto;edgeStyle=orthogonalEdgeStyle;rounded=0;libavoidRouting=1;orthogonalLoop=1;jettySize=auto;html=1;" edge="1" source="ci_local" target="a_branch" parent="1">
-      
-    <mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="696" y="482" /><mxPoint x="696" y="261" /></Array></mxGeometry></mxCell>
-  </root>
-</mxGraphModel>
+        <!-- Connectors -->
+        <mxCell id="e1" value="HTTPS TLS 1.3" style="strokeColor=#22d3ee;strokeWidth=2;fontColor=#22d3ee;fontSize=11;labelBackgroundColor=#050814;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" source="c_map" target="a_cdn" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e2" value="Better Auth JWT" style="strokeColor=#34d399;strokeWidth=2;fontColor=#34d399;fontSize=11;labelBackgroundColor=#050814;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" source="a_cdn" target="g_auth" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e3" value="auth.uid()" style="strokeColor=#34d399;strokeWidth=1.8;fontColor=#94a3b8;fontSize=10;labelBackgroundColor=#0b1022;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" source="g_auth" target="g_dataapi" parent="grp_gen3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e4" value="RLS Policies" style="strokeColor=#38bdf8;strokeWidth=1.8;fontColor=#94a3b8;fontSize=10;labelBackgroundColor=#0b1022;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" source="g_dataapi" target="g_pg_coord" parent="grp_gen3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e5" value="Kernel Isolation" style="strokeColor=#f59e0b;strokeWidth=2;fontColor=#fbbf24;fontSize=10;labelBackgroundColor=#0b1022;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" source="g_pg_coord" target="g_pg_vault" parent="grp_gen3">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e6" value="11/11 RLS Proofs" style="strokeColor=#10b981;strokeWidth=2;fontColor=#34d399;fontSize=11;labelBackgroundColor=#050814;edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" source="ci_rls" target="g_pg_vault" parent="1">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
   </diagram>
 </mxfile>
