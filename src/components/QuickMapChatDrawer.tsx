@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock, Navigation, Send, Sparkles, X } from 'lucide-react';
-import { INITIAL_COLLEAGUES } from '../data/officeFloorplan';
+import { INITIAL_COLLEAGUES, type ColleaguePin, type FloorId } from '../data/officeFloorplan';
 import { encryptChatMessage, generateChannelAesKey } from '../engine/chatCrypto';
+import type { PresenceStatus } from '../services/amplifyClient';
 import { useFloorPulse } from '../state/FloorPulseStore';
 
 interface QuickMapChatDrawerProps {
@@ -17,6 +18,10 @@ export const QuickMapChatDrawer: React.FC<QuickMapChatDrawerProps> = ({ onRouteT
     joinCoLearnStudyGroup,
     messages,
     setMessages,
+    currentGen3UserId,
+    liveCampusPeers,
+    liveCampusMessages,
+    sendLiveCampusMessage,
   } = useFloorPulse();
 
   const [draft, setDraft] = useState('');
@@ -29,19 +34,71 @@ export const QuickMapChatDrawer: React.FC<QuickMapChatDrawerProps> = ({ onRouteT
     });
   }, []);
 
-  const peer = useMemo(
-    () =>
-      quickChatPeer
-        ? INITIAL_COLLEAGUES.find((c) => c.id === quickChatPeer.colleagueId) ?? null
-        : null,
-    [quickChatPeer],
-  );
+  const liveOwnerId = quickChatPeer?.colleagueId.startsWith('live-')
+    ? quickChatPeer.colleagueId.slice('live-'.length)
+    : null;
+
+  const peer: ColleaguePin | null = useMemo(() => {
+    if (!quickChatPeer) return null;
+    if (liveOwnerId) {
+      const lp = liveCampusPeers.find((p) => p.owner_id === liveOwnerId);
+      if (lp) {
+        const initials = lp.display_name
+          .split(' ')
+          .map((w) => w[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase();
+        const floorId = (`F${lp.floor}` === 'F1' || `F${lp.floor}` === 'F5' ? `F${lp.floor}` : 'F4') as FloorId;
+        return {
+          id: quickChatPeer.colleagueId,
+          name: lp.display_name,
+          initials: initials || 'LP',
+          role: lp.role_title || 'Teammate',
+          team: 'Live AWS Amplify Gen 3',
+          floorId,
+          roomId: 'cloud-sec-pod',
+          coords: { x: lp.desk_x ?? 6, y: lp.desk_y ?? 5 },
+          status: (lp.aura as PresenceStatus) || 'OPEN',
+          statusNote: lp.custom_status || 'Live on campus',
+          skills: ['Live Peer'],
+          avatarGradient: ['#06b6d4', '#6366f1'],
+        };
+      }
+    }
+    return INITIAL_COLLEAGUES.find((c) => c.id === quickChatPeer.colleagueId) ?? null;
+  }, [quickChatPeer, liveOwnerId, liveCampusPeers]);
 
   const channelId = peer ? `dm-colearn-${peer.id}` : '';
-  const thread = useMemo(
-    () => (channelId ? messages.filter((m) => m.channelId === channelId) : []),
-    [messages, channelId],
-  );
+  const thread = useMemo(() => {
+    if (!channelId) return [];
+    const localMsgs = messages.filter((m) => m.channelId === channelId);
+    if (!liveOwnerId) return localMsgs;
+    const liveThread = liveCampusMessages
+      .filter(
+        (m) =>
+          (m.channel_type === 'DM' || m.channel_type === 'WHISPER') &&
+          ((m.sender_id === liveOwnerId && m.recipient_id === currentGen3UserId) ||
+            (m.sender_id === currentGen3UserId && m.recipient_id === liveOwnerId)),
+      )
+      .map((m) => ({
+        id: `pg-msg-${m.id}`,
+        channelId,
+        senderName: m.sender_name,
+        senderInitials: m.sender_name
+          .split(' ')
+          .map((p) => p[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase(),
+        plaintext: m.body,
+        ciphertextPreview: 'postgres17-rls',
+        ivHex: 'rls',
+        bridgedTo: null,
+        sentAtIso: m.created_at,
+      }));
+    return liveThread.length > 0 ? liveThread : localMsgs;
+  }, [messages, channelId, liveOwnerId, liveCampusMessages, currentGen3UserId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -70,6 +127,17 @@ export const QuickMapChatDrawer: React.FC<QuickMapChatDrawerProps> = ({ onRouteT
       .join('')
       .slice(0, 2)
       .toUpperCase();
+
+    if (liveOwnerId) {
+      await sendLiveCampusMessage({
+        channelType: 'DM',
+        recipientId: liveOwnerId,
+        recipientName: peer.name,
+        body: text,
+      });
+      setDraft('');
+      return;
+    }
 
     setMessages((prev) => [
       ...prev,

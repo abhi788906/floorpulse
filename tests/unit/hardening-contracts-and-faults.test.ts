@@ -3,8 +3,10 @@ import baseSql from '../../migrations/20261228103500_floorpulse_privacy_rls.sql?
 import hardeningSql from '../../migrations/20261229120000_hardening_audit_and_ttl.sql?raw';
 import p0Sql from '../../migrations/20261230033000_fix_pod_rls_and_safety_privacy.sql?raw';
 import multiplayerSql from '../../migrations/20261230041500_multiplayer_live_logout_grace.sql?raw';
+import liveChatSql from '../../migrations/20261230121500_live_campus_chat_and_bubbles.sql?raw';
 import indexHtml from '../../index.html?raw';
 import authModalSrc from '../../src/components/AuthAccountModal.tsx?raw';
+import quickChatSrc from '../../src/components/QuickMapChatDrawer.tsx?raw';
 import storeSrc from '../../src/state/FloorPulseStore.tsx?raw';
 import commuteDrawerSrc from '../../src/components/SafeCommuteDrawer.tsx?raw';
 import safetyModalSrc from '../../src/components/SafetyShieldModal.tsx?raw';
@@ -176,5 +178,13 @@ describe('Wave 1–3 Hardening: PBKDF2 Blind Digests, Route Cache, Fault Injecti
     expect(liveArchSrc).toContain('aurora-pg17');
     expect(liveArchSrc).not.toContain('On-Demand DynamoDB');
     expect(liveArchSrc).not.toContain('ap-south-1');
+  });
+
+  it('enforces PostgreSQL 17 RLS for live multiplayer campus chat & supports live peers in QuickMapChatDrawer', () => {
+    expect(liveChatSql).toContain('alter table public.campus_live_messages enable row level security');
+    expect(liveChatSql).toContain('revoke all on public.campus_live_messages from public, anon');
+    expect(liveChatSql).toContain('recipient_id = (select auth.uid())');
+    expect(quickChatSrc).toContain('liveCampusPeers');
+    expect(quickChatSrc).toContain('sendLiveCampusMessage');
   });
 });

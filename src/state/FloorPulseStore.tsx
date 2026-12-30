@@ -64,13 +64,16 @@ import {
 } from '../services/cloudApi';
 import {
   gen3FetchActiveCampusPresence,
+  gen3FetchLiveCampusMessages,
   gen3FetchMySafetyReports,
   gen3FindMutualColearners,
   gen3GetSession,
+  gen3SendCampusMessage,
   gen3UpsertBlindKpiHash,
   gen3UpsertPresence,
   gen3WipePresenceWithReceipt,
   isAmplifyGen3Configured,
+  type Gen3CampusMessageRow,
   type Gen3LivePresenceRow,
   type Gen3PeerMatch,
 } from '../services/amplifyGen3Client';
@@ -122,7 +125,16 @@ interface FloorPulseContextValue {
   integrations: AppIntegration[];
   setIntegrations: React.Dispatch<React.SetStateAction<AppIntegration[]>>;
   isCloudLive: boolean;
+  currentGen3UserId: string | null;
   liveCampusPeers: Gen3LivePresenceRow[];
+  liveCampusMessages: Gen3CampusMessageRow[];
+  sendLiveCampusMessage: (input: {
+    channelType: 'PROXIMITY' | 'WHISPER' | 'DM' | 'STICKY_NOTE';
+    floor?: number;
+    recipientId?: string | null;
+    recipientName?: string | null;
+    body: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   liveMutualMatches: Gen3PeerMatch[];
   cloudSyncedAt: string | null;
   lastServerWipeReceipt: string | null;
@@ -210,7 +222,9 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     sharedTopic: string;
   } | null>(null);
   const [cloudSyncedAt, setCloudSyncedAt] = useState<string | null>(null);
+  const [currentGen3UserId, setCurrentGen3UserId] = useState<string | null>(null);
   const [liveCampusPeers, setLiveCampusPeers] = useState<Gen3LivePresenceRow[]>([]);
+  const [liveCampusMessages, setLiveCampusMessages] = useState<Gen3CampusMessageRow[]>([]);
   const [liveMutualMatches, setLiveMutualMatches] = useState<Gen3PeerMatch[]>([]);
   const [lastServerWipeReceipt, setLastServerWipeReceipt] = useState<string | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -229,6 +243,7 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (typeof document !== 'undefined' && document.hidden) return;
         const gen3User = await gen3GetSession().catch(() => null);
         if (!active || !gen3User) return;
+        setCurrentGen3UserId(gen3User.id);
         setState((prev) => ({
           ...prev,
           session: {
@@ -238,13 +253,15 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             email: gen3User.email || prev.session.email,
           },
         }));
-        const [peers, matches, savedReports] = await Promise.all([
+        const [peers, liveMsgs, matches, savedReports] = await Promise.all([
           gen3FetchActiveCampusPresence().catch(() => []),
+          gen3FetchLiveCampusMessages(50).catch(() => []),
           gen3FindMutualColearners().catch(() => []),
           gen3FetchMySafetyReports().catch(() => []),
         ]);
         if (!active) return;
         setLiveCampusPeers(peers.filter((p) => p.owner_id !== gen3User.id));
+        setLiveCampusMessages(liveMsgs);
         setLiveMutualMatches(matches);
         setCloudSyncedAt(new Date().toISOString());
         if (savedReports.length > 0) {
@@ -280,10 +297,10 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         }
       };
       void refreshLiveGen3();
-      // Fast 3-second multiplayer lobby polling when visible (paused on hidden tabs to stay $0/mo)
+      // Fast 2.5-second multiplayer presence & chat polling when visible (paused on hidden tabs to stay $0/mo)
       const pollId = window.setInterval(() => {
         void refreshLiveGen3();
-      }, 3000);
+      }, 2500);
       return () => {
         active = false;
         window.clearInterval(pollId);
@@ -369,6 +386,7 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         desk_y: state.geofence.deskCoords?.y ?? 5,
         aura: state.selfStatus === 'OFF_CAMPUS' ? 'INVISIBLE' : state.selfStatus,
         in_campus: true,
+        custom_status: state.selfStatusNote.slice(0, 32),
       }).catch(() => {});
     }, 600);
     return () => window.clearTimeout(timer);
@@ -625,12 +643,39 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const closeQuickChat = () => setQuickChatPeer(null);
 
+  const sendLiveCampusMessage = async (input: {
+    channelType: 'PROXIMITY' | 'WHISPER' | 'DM' | 'STICKY_NOTE';
+    floor?: number;
+    recipientId?: string | null;
+    recipientName?: string | null;
+    body: string;
+  }) => {
+    const floorNum = input.floor ?? (Number(state.userFloor.replace('F', '')) || 4);
+    const res = await gen3SendCampusMessage({
+      channelType: input.channelType,
+      floor: floorNum,
+      senderName: state.session.userName,
+      recipientId: input.recipientId ?? null,
+      recipientName: input.recipientName ?? null,
+      body: input.body,
+    });
+    if (res.ok) {
+      const updated = await gen3FetchLiveCampusMessages(50).catch(() => null);
+      if (updated) setLiveCampusMessages(updated);
+    }
+    return res;
+  };
+
   const openDirectChatWithColleague = (colleague: {
     id: string;
     name: string;
     role: string;
     floorId: string;
   }) => {
+    if (colleague.id.startsWith('live-')) {
+      openQuickChat(colleague.id, 'Live Campus Chat');
+      return;
+    }
     const existing = state.channels.find(
       (c) => c.kind === 'DM' && c.name.toLowerCase() === colleague.name.toLowerCase(),
     );
@@ -841,7 +886,10 @@ export const FloorPulseProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         integrations: state.integrations,
         setIntegrations,
         isCloudLive: isAmplifyGen3Configured() || isCloudApiConfigured(),
+        currentGen3UserId,
         liveCampusPeers,
+        liveCampusMessages,
+        sendLiveCampusMessage,
         liveMutualMatches,
         cloudSyncedAt,
         lastServerWipeReceipt,
