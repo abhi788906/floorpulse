@@ -81,9 +81,9 @@ aws agent-toolkit --region us-east-1 add-skill --skill-name aws-amplify
 
 ```bash
 npm ci
-npm run test                        # 55 Vitest unit, contract & fault-injection tests (10 suites)
+npm run test                        # 71 Vitest unit, contract & fault-injection tests (13 suites)
 npm run build                       # TypeScript strict check + Vite code-split build
-node scripts/check_bundle_budget.mjs # Enforces <= 250 KB gzipped main entry chunk (currently 43.0 KB)
+node scripts/check_bundle_budget.mjs # Enforces <= 250 KB gzipped main entry chunk (currently 57.6 KB)
 npm run gate                        # 10-check static security & privacy gate
 npm run dev                         # Local dev server (http://127.0.0.1:4174)
 aws amplifygen3 deploy -e production --region us-east-1
@@ -94,14 +94,14 @@ aws amplifygen3 deploy -e production --region us-east-1
 ## Pre- & Post-Merge DevSecOps & E2E CI (7/7 Green · Protected `main` Branch)
 
 Branch protection on `main` blocks direct pushes, force-pushes, and branch deletion (`enforce_admins: true`). Every PR runs `.github/workflows/devsecops.yml` and `.github/workflows/e2e-a11y.yml`:
-1. **Vitest (`55/55`) + TypeScript Build + Bundle Budget (`43.0 KB` gzipped) + DevSecOps Gate (`10/10`) + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
+1. **Vitest (`71/71` across 13 suites) + TypeScript Build + Bundle Budget (`57.6 KB` gzipped) + DevSecOps Gate (`10/10`) + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
 2. **Playwright Real-Browser E2E + `@axe-core/playwright` WCAG 2.1 AA** (`tests/e2e/run-e2e.mjs` — verifies persona sign-in closes modal, off-campus wipe stores `0` desk coord bytes in `localStorage`, and `0` critical a11y violations)
 3. **Checkov** (Terraform IaC audit)
 4. **Semgrep** (TypeScript, React & OWASP SAST)
 5. **Trivy** (Vulnerabilities, IaC & Secrets)
 6. **Gitleaks** (Git history & secret scanning)
 7. **Edge Security Headers & `terraform validate`**
-- Plus **7/7 Live PostgreSQL 17 Kernel RLS Proofs** verified against production via `tests/rls/verify-rls.mjs`.
+- Plus **11/11 Live PostgreSQL 17 Kernel RLS Proofs** verified against production via `tests/rls/verify-rls.mjs` (including Proof #8 blocking the 1970 pod self-join exploit and Proof #11 verifying private `WHISPER`/`DM` isolation on `campus_live_messages`).
 
 ---
 
