@@ -501,12 +501,12 @@ export const LiveAmplifyArchitecture: React.FC = () => {
 
           <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
             <span style={{ color: 'var(--fp-text-muted)' }}>us-east-1b</span>
-            <span style={{ color: 'var(--fp-text-muted)' }}>amplify-gen2-vault</span>
+            <span style={{ color: 'var(--fp-text-muted)' }}>amplify-gen3-pg17-rls</span>
             <span
               className="font-semibold"
               style={{ color: unauthDrill ? '#fbbf24' : '#34d399' }}
             >
-              {unauthDrill ? '403 Policy Enforced' : 'Ready'}
+              {unauthDrill ? '401/42501 RLS Enforced' : 'Ready'}
             </span>
             <div className="flex-1 h-px" style={{ background: 'rgba(148, 163, 184, 0.18)' }} />
           </div>
@@ -514,33 +514,33 @@ export const LiveAmplifyArchitecture: React.FC = () => {
 
         {/* Practical Clicked-Node DevSecOps Audit Drawer */}
         <div
-          className="mx-5 mb-4 p-3.5 rounded-xl border grid md:grid-cols-3 gap-3 text-xs"
+          className="mx-5 mb-4 p-3.5 rounded-xl border grid md:grid-cols-3 gap-4 text-xs"
           style={{
             background: isDark ? 'rgba(11, 16, 34, 0.78)' : '#f8fafc',
             borderColor: 'var(--fp-border)',
           }}
         >
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0">
             <div className="text-[10px] font-mono uppercase flex items-center gap-1.5" style={{ color: 'var(--fp-text-muted)' }}>
-              <FileCode2 className="h-3 w-3 text-cyan-400" /> Source Module
+              <FileCode2 className="h-3 w-3 text-cyan-400 shrink-0" /> Source Module
             </div>
-            <div className="font-mono font-semibold" style={{ color: 'var(--fp-cyan)' }}>
+            <div className="font-mono font-semibold break-all leading-snug" style={{ color: 'var(--fp-cyan)' }}>
               {selectedNode.sourceFile}
             </div>
           </div>
 
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0">
             <div className="text-[10px] font-mono uppercase flex items-center gap-1.5" style={{ color: 'var(--fp-text-muted)' }}>
-              <Lock className="h-3 w-3 text-amber-400" /> Active Security Control
+              <Lock className="h-3 w-3 text-amber-400 shrink-0" /> Active Security Control
             </div>
-            <div style={{ color: 'var(--fp-text)' }}>{selectedNode.control}</div>
+            <div className="break-words leading-snug" style={{ color: 'var(--fp-text)' }}>{selectedNode.control}</div>
           </div>
 
-          <div className="space-y-0.5">
+          <div className="space-y-0.5 min-w-0">
             <div className="text-[10px] font-mono uppercase flex items-center gap-1.5" style={{ color: 'var(--fp-text-muted)' }}>
-              <ShieldCheck className="h-3 w-3 text-emerald-400" /> CI / Gate Proof
+              <ShieldCheck className="h-3 w-3 text-emerald-400 shrink-0" /> CI / Gate Proof
             </div>
-            <div className="font-mono text-[11px] text-emerald-400">{selectedNode.gateProof}</div>
+            <div className="font-mono text-[11px] text-emerald-400 break-words leading-snug">{selectedNode.gateProof}</div>
           </div>
         </div>
 
@@ -591,7 +591,7 @@ export const LiveAmplifyArchitecture: React.FC = () => {
           }}
         >
           {unauthDrill
-            ? 'Peer/manager attempted cross-user SafetyReport read -> blocked with 403 by Amplify allow.owner(). Owner traffic never stopped.'
+            ? 'Peer/manager attempted cross-user safety_reports read -> blocked with 401/42501 by PostgreSQL 17 Row-Level Security. Owner traffic never stopped.'
             : isOffCampus
               ? 'Left office Wi-Fi, auto-wiped deskCoords to null. Safe Commute & Safety Shield never stopped.'
               : 'Inside office Wi-Fi, multi-floor A* routing & Culture Beacons stay live. Run a drill above to verify zero-trust controls.'}
