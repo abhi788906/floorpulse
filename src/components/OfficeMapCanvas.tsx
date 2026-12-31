@@ -370,7 +370,9 @@ export const OfficeMapCanvas: React.FC = () => {
   ]);
   const [proximityMessagesSent, setProximityMessagesSent] = useState(0);
   const [fogOfWarEnabled, setFogOfWarEnabled] = useState(false);
-  const [questHudOpen, setQuestHudOpen] = useState(true);
+  const [questHudOpen, setQuestHudOpen] = useState(false);
+  const [mapToolsOpen, setMapToolsOpen] = useState(false);
+  const [kpiBannerOpen, setKpiBannerOpen] = useState(false);
   const [discoveryToast, setDiscoveryToast] = useState<string | null>(null);
 
   const activeGameQuests = useMemo(
@@ -1184,110 +1186,22 @@ export const OfficeMapCanvas: React.FC = () => {
   const currentFloorMeta = CAMPUS_FLOORS.find((f) => f.id === activeFloor) ?? CAMPUS_FLOORS[1];
 
   return (
-    <section aria-label="Interactive multi-floor corporate office map" className="space-y-5">
-      {/* Zero-Disclosure Blind KPI Co-Learn Notification Strip */}
-      {primaryMatch && (
-        <div
-          className="rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-          style={{
-            background: primaryMatch.isUserOptedIn
-              ? 'rgba(245, 158, 11, 0.1)'
-              : 'rgba(34, 211, 238, 0.08)',
-            borderColor: primaryMatch.isUserOptedIn
-              ? 'rgba(245, 158, 11, 0.45)'
-              : 'rgba(34, 211, 238, 0.35)',
-          }}
-        >
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-            {!primaryMatch.isUserOptedIn ? (
-              <span>
-                <strong style={{ color: 'var(--fp-text)' }}>Blind KPI Match:</strong>{' '}
-                <span className="font-mono text-cyan-400">
-                  {primaryMatch.anonymousMatchCount} teammates
-                </span>{' '}
-                share your private goal (<strong>{primaryMatch.topicLabel}</strong>) &middot;{' '}
-                <span className="font-mono text-[11px] opacity-75">
-                  SHA-256 #{primaryMatch.hashPrefix} · raw KPIs hidden
-                </span>
-              </span>
-            ) : (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <strong className="text-amber-400">Co-Learn Unlocked:</strong>
-                <span>Click on the map or tap to chat:</span>
-                {primaryMatch.mutuallyRevealedPeerIds.map((pid) => {
-                  const peer = INITIAL_COLLEAGUES.find((c) => c.id === pid);
-                  if (!peer) return null;
-                  return (
-                    <button
-                      key={pid}
-                      type="button"
-                      onClick={() => handleSelectColleague(peer)}
-                      className="fp-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-semibold"
-                      style={{
-                        background: 'var(--fp-surface)',
-                        borderColor: 'rgba(245, 158, 11, 0.45)',
-                        color: 'var(--fp-text)',
-                      }}
-                    >
-                      <span>{peer.name}</span>
-                      <span className="font-mono text-[10px] opacity-70">({peer.floorId})</span>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() =>
-                    joinCoLearnStudyGroup(
-                      primaryMatch.topicId,
-                      primaryMatch.topicLabel,
-                      primaryMatch.mutuallyRevealedPeerIds.length,
-                    )
-                  }
-                  className="fp-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-semibold text-cyan-400"
-                  style={{
-                    background: 'rgba(34, 211, 238, 0.12)',
-                    borderColor: 'rgba(34, 211, 238, 0.45)',
-                  }}
-                >
-                  Join Study Group ({primaryMatch.mutuallyRevealedPeerIds.length} in pod)
-                </button>
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => toggleCoLearnOptIn(primaryMatch.topicId)}
-            className="fp-btn px-3 py-1 rounded-md text-xs font-semibold border whitespace-nowrap shrink-0"
-            style={{
-              background: primaryMatch.isUserOptedIn ? 'transparent' : 'var(--fp-surface)',
-              borderColor: primaryMatch.isUserOptedIn
-                ? 'var(--fp-border)'
-                : 'rgba(34, 211, 238, 0.5)',
-              color: primaryMatch.isUserOptedIn ? 'var(--fp-text-muted)' : 'var(--fp-cyan)',
-            }}
-          >
-            {primaryMatch.isUserOptedIn ? 'Hide Match' : 'Open to Collaborate'}
-          </button>
-        </div>
-      )}
-
-      {/* Search ("Who Can Help?") + Help Flag + Team Plant Toolbar */}
-      <div className="fp-card p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
+    <section aria-label="Interactive multi-floor corporate office map" className="space-y-3">
+      {/* Compact Single-Row Search + Core Map Controls (Secondary Tools Expand on Click) */}
+      <div className="fp-card p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="relative flex-1 min-w-[200px] max-w-md">
             <Search
-              className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               style={{ color: 'var(--fp-text-muted)' }}
             />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder='Who can help? Type "IAM", "Terraform", "Payroll", "React"...'
+              placeholder='Search skill or name ("IAM", "Terraform", "Priya")...'
               aria-label="Who can help search across all floors by skill, name, or room"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm border outline-none"
+              className="w-full pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm border outline-none"
               style={{
                 background: isDark ? 'rgba(5, 8, 20, 0.75)' : '#f8fafc',
                 borderColor: 'var(--fp-border)',
@@ -1296,53 +1210,10 @@ export const OfficeMapCanvas: React.FC = () => {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Quick 1-click "Who can help?" skill pills */}
-            {['IAM', 'Terraform', 'Payroll', 'React'].map((skill) => (
-              <button
-                key={`help-${skill}`}
-                type="button"
-                onClick={() => setQuery(query.toLowerCase() === skill.toLowerCase() ? '' : skill)}
-                className="fp-btn px-2.5 py-1 rounded-lg text-[11px] font-mono border"
-                style={{
-                  background:
-                    query.toLowerCase() === skill.toLowerCase()
-                      ? 'var(--fp-accent-soft)'
-                      : 'transparent',
-                  borderColor:
-                    query.toLowerCase() === skill.toLowerCase()
-                      ? 'var(--fp-cyan)'
-                      : 'var(--fp-border)',
-                  color:
-                    query.toLowerCase() === skill.toLowerCase()
-                      ? 'var(--fp-cyan)'
-                      : 'var(--fp-text-muted)',
-                }}
-              >
-                ? {skill}
-              </button>
-            ))}
-
-            {/* Ephemeral Help Flag trigger */}
-            <button
-              type="button"
-              onClick={() => setHelpFlagOpen((o) => !o)}
-              className="fp-btn px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5"
-              style={{
-                background: activeHelpFlag ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
-                borderColor: activeHelpFlag ? 'rgba(245, 158, 11, 0.5)' : 'var(--fp-border)',
-                color: activeHelpFlag ? '#fbbf24' : 'var(--fp-text)',
-              }}
-            >
-              <Flag className="h-3.5 w-3.5 text-amber-400" />
-              {activeHelpFlag
-                ? `Flag Active (${formatHelpFlagRemaining(activeHelpFlag)})`
-                : 'Raise Help Flag'}
-            </button>
-
+          <div className="flex flex-wrap items-center gap-1.5">
             {/* Live Multiplayer Presence Counter */}
             <span
-              className="px-3 py-1.5 rounded-full text-xs font-mono border inline-flex items-center gap-1.5 tabular-nums"
+              className="px-2.5 py-1.5 rounded-full text-[11px] font-mono border inline-flex items-center gap-1.5 tabular-nums"
               style={{
                 background: 'rgba(34, 211, 238, 0.10)',
                 borderColor: 'rgba(34, 211, 238, 0.35)',
@@ -1350,50 +1221,245 @@ export const OfficeMapCanvas: React.FC = () => {
               }}
               title="Real-time signed-in colleagues synced via PostgreSQL 17 RLS (3s polling; logged-out peers fade out after 3 minutes)"
             >
-              <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
-              Live Online: {liveOnlineCount}
+              <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              Live: {liveOnlineCount}
               {liveLoggedOutCount > 0 ? ` · ${liveLoggedOutCount} fading` : ''}
             </span>
 
-            {/* Collective Team Help Plant (Zero Individual Scores) */}
-            <span
-              className="px-3 py-1.5 rounded-full text-xs font-mono border inline-flex items-center gap-1.5 tabular-nums"
+            {/* Ephemeral Help Flag trigger */}
+            <button
+              type="button"
+              onClick={() => setHelpFlagOpen((o) => !o)}
+              className="fp-btn px-2.5 py-1.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1"
               style={{
-                background: 'rgba(16, 185, 129, 0.10)',
-                borderColor: 'rgba(16, 185, 129, 0.35)',
-                color: '#34d399',
+                background: activeHelpFlag ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
+                borderColor: activeHelpFlag ? 'rgba(245, 158, 11, 0.5)' : 'var(--fp-border)',
+                color: activeHelpFlag ? '#fbbf24' : 'var(--fp-text)',
               }}
-              title="Collective office plant grows when teammates help each other — zero individual scores or leaderboards"
             >
-              <Sprout className="h-3.5 w-3.5" />
-              {teamPlant.label} &middot; {teamPlant.collectiveHelps} helps
-            </span>
+              <Flag className="h-3 w-3 text-amber-400" />
+              {activeHelpFlag
+                ? `Flag (${formatHelpFlagRemaining(activeHelpFlag)})`
+                : 'Help Flag'}
+            </button>
 
-            {/* FloorPulse 2.0 RPG Popovers: Reception Guide NPC, Knowledge Library, Avatar & Guild */}
-            {(
-              [
-                ['NPC', 'Guide NPC', <Bot key="npc" className="h-3.5 w-3.5 text-cyan-400" />],
-                ['LIBRARY', 'Runbooks', <BookOpen key="lib" className="h-3.5 w-3.5 text-indigo-400" />],
-                ['AVATAR', 'Avatar & Guild', <Palette key="av" className="h-3.5 w-3.5 text-amber-400" />],
-              ] as const
-            ).map(([panelId, label, icon]) => (
+            {/* Compact Blind Co-Learn Match Pill */}
+            {primaryMatch && (
               <button
-                key={panelId}
                 type="button"
-                onClick={() => setRpgPanel((cur) => (cur === panelId ? 'NONE' : panelId))}
-                className="fp-btn px-3 py-1.5 rounded-full text-xs font-semibold border inline-flex items-center gap-1.5"
+                onClick={() => setKpiBannerOpen((o) => !o)}
+                className="fp-btn px-2.5 py-1.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1"
                 style={{
-                  background: rpgPanel === panelId ? 'var(--fp-accent-soft)' : 'transparent',
-                  borderColor: rpgPanel === panelId ? 'var(--fp-cyan)' : 'var(--fp-border)',
-                  color: rpgPanel === panelId ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                  background: primaryMatch.isUserOptedIn || kpiBannerOpen
+                    ? 'rgba(245, 158, 11, 0.14)'
+                    : 'transparent',
+                  borderColor: primaryMatch.isUserOptedIn || kpiBannerOpen
+                    ? 'rgba(245, 158, 11, 0.45)'
+                    : 'var(--fp-border)',
+                  color: primaryMatch.isUserOptedIn ? '#fbbf24' : 'var(--fp-cyan)',
                 }}
               >
-                {icon}
-                {label}
+                <Sparkles className="h-3 w-3 text-amber-400" />
+                {primaryMatch.anonymousMatchCount} Co-Learn
               </button>
-            ))}
+            )}
+
+            {/* Expandable Tools & Filters Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setMapToolsOpen((o) => !o)}
+              className="fp-btn px-2.5 py-1.5 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1"
+              style={{
+                background: mapToolsOpen || rpgPanel !== 'NONE' || statusFilter !== 'ALL'
+                  ? 'var(--fp-accent-soft)'
+                  : 'transparent',
+                borderColor: mapToolsOpen || rpgPanel !== 'NONE' || statusFilter !== 'ALL'
+                  ? 'var(--fp-cyan)'
+                  : 'var(--fp-border)',
+                color: mapToolsOpen || rpgPanel !== 'NONE' || statusFilter !== 'ALL'
+                  ? 'var(--fp-cyan)'
+                  : 'var(--fp-text-muted)',
+              }}
+            >
+              {mapToolsOpen ? 'Hide Tools ▴' : 'Tools & Filters ▾'}
+            </button>
           </div>
         </div>
+
+        {/* Expandable Blind KPI Match Banner (Compact On-Demand) */}
+        {primaryMatch && (kpiBannerOpen || primaryMatch.isUserOptedIn) && (
+          <div
+            className="rounded-xl border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+            style={{
+              background: primaryMatch.isUserOptedIn
+                ? 'rgba(245, 158, 11, 0.1)'
+                : 'rgba(34, 211, 238, 0.08)',
+              borderColor: primaryMatch.isUserOptedIn
+                ? 'rgba(245, 158, 11, 0.45)'
+                : 'rgba(34, 211, 238, 0.35)',
+            }}
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <Sparkles className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+              {!primaryMatch.isUserOptedIn ? (
+                <span>
+                  <strong style={{ color: 'var(--fp-text)' }}>Blind KPI Match:</strong>{' '}
+                  <span className="font-mono text-cyan-400">
+                    {primaryMatch.anonymousMatchCount} teammates
+                  </span>{' '}
+                  share your private goal (<strong>{primaryMatch.topicLabel}</strong>) &middot;{' '}
+                  <span className="font-mono text-[11px] opacity-75">
+                    PBKDF2 #{primaryMatch.hashPrefix} · raw KPIs hidden
+                  </span>
+                </span>
+              ) : (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <strong className="text-amber-400">Co-Learn Unlocked:</strong>
+                  {primaryMatch.mutuallyRevealedPeerIds.map((pid) => {
+                    const peer = INITIAL_COLLEAGUES.find((c) => c.id === pid);
+                    if (!peer) return null;
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        onClick={() => handleSelectColleague(peer)}
+                        className="fp-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-semibold"
+                        style={{
+                          background: 'var(--fp-surface)',
+                          borderColor: 'rgba(245, 158, 11, 0.45)',
+                          color: 'var(--fp-text)',
+                        }}
+                      >
+                        <span>{peer.name}</span>
+                        <span className="font-mono text-[10px] opacity-70">({peer.floorId})</span>
+                      </button>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      joinCoLearnStudyGroup(
+                        primaryMatch.topicId,
+                        primaryMatch.topicLabel,
+                        primaryMatch.mutuallyRevealedPeerIds.length,
+                      )
+                    }
+                    className="fp-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border font-semibold text-cyan-400"
+                    style={{
+                      background: 'rgba(34, 211, 238, 0.12)',
+                      borderColor: 'rgba(34, 211, 238, 0.45)',
+                    }}
+                  >
+                    Join Study Group ({primaryMatch.mutuallyRevealedPeerIds.length} in pod)
+                  </button>
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => toggleCoLearnOptIn(primaryMatch.topicId)}
+              className="fp-btn px-3 py-1 rounded-md text-xs font-semibold border whitespace-nowrap shrink-0"
+              style={{
+                background: primaryMatch.isUserOptedIn ? 'transparent' : 'var(--fp-surface)',
+                borderColor: primaryMatch.isUserOptedIn
+                  ? 'var(--fp-border)'
+                  : 'rgba(34, 211, 238, 0.5)',
+                color: primaryMatch.isUserOptedIn ? 'var(--fp-text-muted)' : 'var(--fp-cyan)',
+              }}
+            >
+              {primaryMatch.isUserOptedIn ? 'Hide Match' : 'Open to Collaborate'}
+            </button>
+          </div>
+        )}
+
+        {/* Secondary Skill Pills, RPG Tools & Status Filters (Collapsed by Default for Clean Canvas) */}
+        {mapToolsOpen && (
+          <div className="pt-2 border-t space-y-2" style={{ borderColor: 'var(--fp-border)' }}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {['IAM', 'Terraform', 'Payroll', 'React'].map((skill) => (
+                <button
+                  key={`help-${skill}`}
+                  type="button"
+                  onClick={() => setQuery(query.toLowerCase() === skill.toLowerCase() ? '' : skill)}
+                  className="fp-btn px-2.5 py-1 rounded-lg text-[11px] font-mono border"
+                  style={{
+                    background:
+                      query.toLowerCase() === skill.toLowerCase()
+                        ? 'var(--fp-accent-soft)'
+                        : 'transparent',
+                    borderColor:
+                      query.toLowerCase() === skill.toLowerCase()
+                        ? 'var(--fp-cyan)'
+                        : 'var(--fp-border)',
+                    color:
+                      query.toLowerCase() === skill.toLowerCase()
+                        ? 'var(--fp-cyan)'
+                        : 'var(--fp-text-muted)',
+                  }}
+                >
+                  ? {skill}
+                </button>
+              ))}
+
+              <span
+                className="px-2.5 py-1 rounded-full text-[11px] font-mono border inline-flex items-center gap-1 tabular-nums"
+                style={{
+                  background: 'rgba(16, 185, 129, 0.10)',
+                  borderColor: 'rgba(16, 185, 129, 0.35)',
+                  color: '#34d399',
+                }}
+                title="Collective office plant grows when teammates help each other — zero individual scores or leaderboards"
+              >
+                <Sprout className="h-3 w-3" />
+                {teamPlant.label} &middot; {teamPlant.collectiveHelps} helps
+              </span>
+
+              {(
+                [
+                  ['NPC', 'Guide NPC', <Bot key="npc" className="h-3 w-3 text-cyan-400" />],
+                  ['LIBRARY', 'Runbooks', <BookOpen key="lib" className="h-3 w-3 text-indigo-400" />],
+                  ['AVATAR', 'Avatar & Guild', <Palette key="av" className="h-3 w-3 text-amber-400" />],
+                ] as const
+              ).map(([panelId, label, icon]) => (
+                <button
+                  key={panelId}
+                  type="button"
+                  onClick={() => setRpgPanel((cur) => (cur === panelId ? 'NONE' : panelId))}
+                  className="fp-btn px-2.5 py-1 rounded-full text-[11px] font-semibold border inline-flex items-center gap-1"
+                  style={{
+                    background: rpgPanel === panelId ? 'var(--fp-accent-soft)' : 'transparent',
+                    borderColor: rpgPanel === panelId ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                    color: rpgPanel === panelId ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                  }}
+                >
+                  {icon}
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {FILTER_OPTIONS.map((opt) => {
+                const active = statusFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStatusFilter(opt.id)}
+                    className="fp-btn px-3 py-1 rounded-full text-[11px] font-semibold border"
+                    style={{
+                      background: active ? 'var(--fp-accent-soft)' : 'transparent',
+                      borderColor: active ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                      color: active ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* FloorPulse 2.0 Panel 1: Zero-Cost Reception Guide NPC */}
         {rpgPanel === 'NPC' && (
@@ -1745,27 +1811,6 @@ export const OfficeMapCanvas: React.FC = () => {
             </button>
           </div>
         )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          {FILTER_OPTIONS.map((opt) => {
-            const active = statusFilter === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setStatusFilter(opt.id)}
-                className="fp-btn px-3.5 py-1.5 rounded-full text-xs font-semibold border"
-                style={{
-                  background: active ? 'var(--fp-accent-soft)' : 'transparent',
-                  borderColor: active ? 'var(--fp-cyan)' : 'var(--fp-border)',
-                  color: active ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
-                }}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Main Split: Multi-Floor Office Map (Left 8 cols) + Colleague Inspector (Right 4 cols) */}
@@ -2611,11 +2656,11 @@ export const OfficeMapCanvas: React.FC = () => {
             {/* Room Discovered RPG Toast */}
             {discoveryToast && (
               <div
-                className="absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border text-xs font-mono font-bold shadow-lg"
+                className="pointer-events-none z-20 absolute top-3 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-full border text-xs font-mono font-bold shadow-xl backdrop-blur-md whitespace-nowrap"
                 style={{
-                  background: 'rgba(16, 185, 129, 0.18)',
-                  borderColor: 'rgba(16, 185, 129, 0.55)',
-                  color: '#34d399',
+                  background: isDark ? 'rgba(6, 20, 26, 0.96)' : 'rgba(236, 253, 245, 0.97)',
+                  borderColor: 'rgba(52, 211, 153, 0.7)',
+                  color: isDark ? '#6ee7b7' : '#047857',
                 }}
               >
                 {discoveryToast}
@@ -2625,9 +2670,9 @@ export const OfficeMapCanvas: React.FC = () => {
             {/* Collapsible Cooperative Quest Tracker HUD (Top-Right inside Map) */}
             {geofence.monitoringActive && questHudOpen && (
               <div
-                className="hidden md:block absolute top-3 right-3 w-60 p-3 rounded-xl border backdrop-blur-md shadow-xl space-y-2"
+                className="hidden md:block z-20 absolute top-3 right-3 w-60 p-3 rounded-xl border backdrop-blur-md shadow-xl space-y-2"
                 style={{
-                  background: isDark ? 'rgba(5, 8, 20, 0.88)' : 'rgba(255, 255, 255, 0.94)',
+                  background: isDark ? 'rgba(5, 8, 20, 0.96)' : 'rgba(255, 255, 255, 0.98)',
                   borderColor: 'var(--fp-border)',
                 }}
               >
@@ -2669,10 +2714,10 @@ export const OfficeMapCanvas: React.FC = () => {
             {/* In-Game Interactive Room Portal (Press E or Click!) */}
             {currentRoomPortal && !isInElevator && !ridingLiftLabel && (
               <div
-                className="absolute bottom-3 left-3 p-2.5 pl-3.5 rounded-xl border backdrop-blur-md shadow-xl flex items-center gap-3"
+                className="z-20 absolute bottom-3 left-3 max-w-[calc(100%-24px)] p-2.5 pl-3.5 rounded-xl border backdrop-blur-md shadow-xl flex flex-wrap items-center gap-2.5"
                 style={{
-                  background: isDark ? 'rgba(5, 8, 20, 0.92)' : 'rgba(255, 255, 255, 0.96)',
-                  borderColor: 'rgba(34, 211, 238, 0.5)',
+                  background: isDark ? 'rgba(5, 8, 20, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+                  borderColor: 'rgba(34, 211, 238, 0.55)',
                 }}
               >
                 <span className="text-xs font-mono" style={{ color: 'var(--fp-text-muted)' }}>
@@ -2692,10 +2737,10 @@ export const OfficeMapCanvas: React.FC = () => {
             {/* In-Game Elevator Floor Picker (Appears when avatar steps into LIFT F1-F5 or during lift ride) */}
             {(isInElevator || ridingLiftLabel) && geofence.monitoringActive && (
               <div
-                className="absolute bottom-3 right-3 p-3 rounded-xl border backdrop-blur-md shadow-xl flex flex-wrap items-center gap-2"
+                className="z-20 absolute bottom-3 right-3 max-w-[calc(100%-24px)] p-3 rounded-xl border backdrop-blur-md shadow-xl flex flex-wrap items-center gap-2"
                 style={{
-                  background: isDark ? 'rgba(5, 8, 20, 0.92)' : 'rgba(255, 255, 255, 0.96)',
-                  borderColor: 'rgba(34, 211, 238, 0.5)',
+                  background: isDark ? 'rgba(5, 8, 20, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+                  borderColor: 'rgba(34, 211, 238, 0.55)',
                 }}
               >
                 {ridingLiftLabel ? (
@@ -2732,8 +2777,8 @@ export const OfficeMapCanvas: React.FC = () => {
             {/* Off-Campus Privacy Shield Overlay */}
             {!geofence.monitoringActive && (
               <div
-                className="absolute inset-0 flex items-center justify-center p-6 backdrop-blur-sm"
-                style={{ background: isDark ? 'rgba(5, 8, 20, 0.80)' : 'rgba(248, 250, 252, 0.88)' }}
+                className="z-30 absolute inset-0 flex items-center justify-center p-6 backdrop-blur-md"
+                style={{ background: isDark ? 'rgba(5, 8, 20, 0.90)' : 'rgba(248, 250, 252, 0.94)' }}
               >
                 <div className="fp-card max-w-md p-6 text-center space-y-4">
                   <div className="mx-auto h-12 w-12 rounded-2xl flex items-center justify-center bg-amber-500/15 border border-amber-500/35">

@@ -4,7 +4,7 @@
 
 > **Live Production App (AWS Amplify Gen 3 · Postgres 17 RLS · Basic Free Plan `$0.00/mo`):** https://floorpulse.amplify.app  
 > **Demo Video:** https://youtu.be/edn9DJOiN4I  
-> **AWS Builder Center Project Article:** https://builder.aws.com/project/3O62qonqvgXoN8JzkTAegbxLZui/floorpulse-an-office-map-where-leaving-campus-wipes-your-location-and-blind-sha-256-hashes-match-you-with-co-learners  
+> **AWS Builder Center Project Article:** https://builder.aws.com/project/3O62qonqvgXoN8JzkTAegbxLZui/floorpulse-your-hybrid-office-without-the-surveillance  
 > **PostgreSQL 17 Kernel RLS Migrations & Verification:** [migrations/](./migrations) · [tests/rls/verify-rls.mjs](./tests/rls/verify-rls.mjs) (20+ RLS policies, zero `anon` PII grants)  
 > **AWS Agent Toolkit Proof:** [docs/agent-toolkit-proof.md](./docs/agent-toolkit-proof.md)  
 > **Architecture Decisions, Costs & Roadmap:** [ADRs](./docs/adr) · [Cost Projections (Free → 2,000 Users)](./docs/COST_PROJECTION.md) · [Enterprise Roadmap](./docs/ENTERPRISE_ROADMAP.md) · [Design System](./DESIGN.md) · [Diagram](./docs/floorpulse-amplify-architecture.drawio) · [Changelog](./CHANGELOG.md)  
