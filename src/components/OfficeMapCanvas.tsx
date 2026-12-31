@@ -1814,13 +1814,13 @@ export const OfficeMapCanvas: React.FC = () => {
       </div>
 
       {/* Main Split: Multi-Floor Office Map (Left 8 cols) + Colleague Inspector (Right 4 cols) */}
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 min-w-0 fp-card p-4 sm:p-5 relative overflow-hidden space-y-3">
+      <div className="grid lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+        <div className="lg:col-span-8 min-w-0 fp-card p-3 sm:p-5 relative overflow-hidden space-y-2 sm:space-y-3">
           {/* Multi-Floor Selector + View Switcher + Route Telemetry */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap overflow-x-auto max-w-full">
               <div
-                className="inline-flex items-center p-1 rounded-xl border gap-1"
+                className="inline-flex items-center p-1 rounded-xl border gap-1 shrink-0"
                 style={{
                   background: isDark ? 'rgba(5, 8, 20, 0.8)' : '#f1f5f9',
                   borderColor: 'var(--fp-border)',
@@ -1838,7 +1838,7 @@ export const OfficeMapCanvas: React.FC = () => {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setActiveFloor(fl.id)}
-                      className="fp-btn px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                      className="fp-btn px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                       style={{
                         background: active
                           ? isDark
@@ -1848,11 +1848,12 @@ export const OfficeMapCanvas: React.FC = () => {
                         color: active ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
                       }}
                     >
-                      <Building2 className="h-3.5 w-3.5" />
-                      <span>{fl.label}</span>
+                      <Building2 className="h-3.5 w-3.5 shrink-0" />
+                      <span className="sm:hidden">{fl.id}</span>
+                      <span className="hidden sm:inline">{fl.label}</span>
                       <span className="font-mono text-[10px] opacity-75">({count})</span>
                       {fl.id === USER_HOME_FLOOR && geofence.monitoringActive && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" title="Your floor" />
+                        <span className="h-1.5 w-1.5 rounded-full bg-cyan-400 shrink-0" title="Your floor" />
                       )}
                     </button>
                   );
@@ -1862,27 +1863,28 @@ export const OfficeMapCanvas: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setMapStyle((s) => (s === 'office' ? 'blueprint' : 'office'))}
-                className="fp-btn inline-flex items-center gap-1 text-[11px] font-mono px-2.5 py-1.5 rounded-lg border"
+                className="fp-btn inline-flex items-center gap-1 text-[11px] font-mono px-2.5 py-1.5 rounded-lg border whitespace-nowrap shrink-0"
                 style={{ borderColor: 'var(--fp-border)', color: 'var(--fp-text-muted)' }}
               >
-                <Layers className="h-3.5 w-3.5" style={{ color: 'var(--fp-cyan)' }} />
-                {mapStyle === 'office' ? 'Office View' : 'Blueprint'}
+                <Layers className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--fp-cyan)' }} />
+                <span className="hidden sm:inline">{mapStyle === 'office' ? 'Office View' : 'Blueprint'}</span>
+                <span className="sm:hidden">{mapStyle === 'office' ? 'Office' : 'Grid'}</span>
               </button>
             </div>
 
             {geofence.monitoringActive && route.steps > 0 ? (
               <div
-                className="inline-flex items-center gap-2 text-xs font-mono px-3 py-1 rounded-full"
+                className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-mono px-2.5 py-1 rounded-full whitespace-nowrap"
                 style={{ background: 'var(--fp-accent-soft)', color: 'var(--fp-cyan)' }}
               >
-                <Footprints className="h-3.5 w-3.5" />
+                <Footprints className="h-3.5 w-3.5 shrink-0" />
                 <span className="tabular-nums">
                   {route.distanceMeters}m &middot; ~{route.etaSeconds + (isCrossFloor ? 20 : 0)}s
-                  {isCrossFloor ? ` (via Lift)` : ''}
+                  {isCrossFloor ? ` (Lift)` : ''}
                 </span>
               </div>
             ) : (
-              <span className="text-xs font-mono" style={{ color: 'var(--fp-text-muted)' }}>
+              <span className="hidden sm:inline text-xs font-mono" style={{ color: 'var(--fp-text-muted)' }}>
                 {currentFloorMeta.subtitle}
               </span>
             )}
@@ -1924,11 +1926,11 @@ export const OfficeMapCanvas: React.FC = () => {
             </div>
           )}
 
-          {/* Live Self-Status Bar + Keyboard Walking Hint */}
+          {/* Live Self-Status Bar + Keyboard Walking Hint (Single Swipeable Row on Mobile) */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono uppercase" style={{ color: 'var(--fp-text-muted)' }}>
-                Your Aura:
+            <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto sm:flex-wrap max-w-full pb-0.5">
+              <span className="font-mono uppercase shrink-0" style={{ color: 'var(--fp-text-muted)' }}>
+                Aura:
               </span>
               {SELF_STATUS_CHOICES.map((st) => {
                 const active = selfStatus === st.id;
@@ -1938,14 +1940,14 @@ export const OfficeMapCanvas: React.FC = () => {
                     key={`self-${st.id}`}
                     type="button"
                     onClick={() => updateSelfPresence(st.id, selfStatusNote)}
-                    className="fp-btn px-2.5 py-0.5 rounded-full font-semibold border inline-flex items-center gap-1.5"
+                    className="fp-btn px-2.5 py-0.5 rounded-full font-semibold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                     style={{
                       background: active ? meta.bg : 'transparent',
                       borderColor: active ? meta.color : 'var(--fp-border)',
                       color: active ? meta.color : 'var(--fp-text-muted)',
                     }}
                   >
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ background: meta.color }} />
+                    <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: meta.color }} />
                     {st.label}
                   </button>
                 );
