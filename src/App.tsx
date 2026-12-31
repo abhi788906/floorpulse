@@ -94,13 +94,7 @@ const Shell: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [archModalOpen, setArchModalOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [showMapTips, setShowMapTips] = useState(() => {
-    try {
-      return sessionStorage.getItem('fp_dismissed_map_tips') !== '1';
-    } catch {
-      return true;
-    }
-  });
+  const [showShiftBanner, setShowShiftBanner] = useState(false);
 
   const unreadCount = channels.reduce((sum, ch) => sum + ch.unread, 0);
 
@@ -258,47 +252,29 @@ const Shell: React.FC = () => {
 
         {activeTab === 'map' && (
           <>
-            {/* Compact, Action-First Employee Workspace Strip (Zero Marketing Fluff!) */}
-            <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div>
-                <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight">
-                  Welcome back,{' '}
-                  <span className="fp-gradient-word">{session.userName.split(' ')[0]}</span>
+            {/* Compact 1-Line Employee Workspace Header (Map First Above the Fold) */}
+            <section className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <h1 className="font-display font-bold text-lg sm:text-xl tracking-tight truncate">
+                  Hi, <span className="fp-gradient-word">{session.userName.split(' ')[0]}</span>
                 </h1>
-                <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--fp-text-muted)' }}>
-                  Find teammates across Floors 1, 4 &amp; 5, grab coffee, or jump straight to your
-                  chats &amp; cab.
-                </p>
+                <span className="hidden sm:inline text-xs" style={{ color: 'var(--fp-text-muted)' }}>
+                  &middot; Floors 1, 4 &amp; 5
+                </span>
               </div>
 
-              {/* 1-Click Everyday Task Shortcuts */}
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('workhub')}
-                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5"
+                  onClick={() => setShowShiftBanner((s) => !s)}
+                  className="fp-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border inline-flex items-center gap-1.5"
                   style={{
-                    background: 'var(--fp-surface)',
-                    borderColor: 'var(--fp-border)',
-                    color: 'var(--fp-text)',
+                    background: showShiftBanner ? 'var(--fp-accent-soft)' : 'var(--fp-surface)',
+                    borderColor: showShiftBanner ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                    color: showShiftBanner ? 'var(--fp-cyan)' : 'var(--fp-text-muted)',
                   }}
                 >
-                  <MessageSquare className="h-3.5 w-3.5 text-cyan-400" />
-                  Team Chat {unreadCount > 0 ? `(${unreadCount})` : ''}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('commute')}
-                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5"
-                  style={{
-                    background: 'var(--fp-surface)',
-                    borderColor: 'var(--fp-border)',
-                    color: 'var(--fp-text)',
-                  }}
-                >
-                  <Car className="h-3.5 w-3.5 text-emerald-400" />
-                  My Cab &amp; Carpool
+                  Smart Shift
                 </button>
 
                 <button
@@ -307,21 +283,21 @@ const Shell: React.FC = () => {
                     const el = document.getElementById('culture-beacons');
                     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   }}
-                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5"
+                  className="fp-btn px-2.5 py-1.5 rounded-lg text-xs font-medium border hidden sm:inline-flex items-center gap-1.5"
                   style={{
                     background: 'var(--fp-surface)',
                     borderColor: 'var(--fp-border)',
-                    color: 'var(--fp-text)',
+                    color: 'var(--fp-text-muted)',
                   }}
                 >
                   <Coffee className="h-3.5 w-3.5 text-amber-400" />
-                  Coffee &amp; Sweets ({beacons.length})
+                  Treats ({beacons.length})
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setArchModalOpen(true)}
-                  className="fp-btn px-3.5 py-2 rounded-xl text-xs font-mono border inline-flex items-center gap-1.5"
+                  className="fp-btn px-2.5 py-1.5 rounded-lg text-xs font-mono border inline-flex items-center gap-1.5"
                   style={{
                     background: 'var(--fp-surface)',
                     borderColor: 'rgba(34, 211, 238, 0.35)',
@@ -334,41 +310,7 @@ const Shell: React.FC = () => {
               </div>
             </section>
 
-            {/* Primary Focus: Multi-Floor Interactive Office Map */}
-            {showMapTips && (
-              <div
-                className="px-4 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs"
-                style={{
-                  background: 'var(--fp-accent-soft)',
-                  borderColor: 'rgba(56, 189, 248, 0.35)',
-                  color: 'var(--fp-text)',
-                }}
-              >
-                <span>
-                  <strong style={{ color: 'var(--fp-cyan)' }}>Quick Tips:</strong> Click any tile or
-                  press <kbd className="font-mono px-1 rounded border">WASD</kbd> to walk &middot;
-                  Toggle <strong>Quiet Break</strong> to mute nudges &middot; Press{' '}
-                  <kbd className="font-mono px-1 rounded border">⌘K</kbd> or{' '}
-                  <kbd className="font-mono px-1 rounded border">?</kbd> anytime.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMapTips(false);
-                    try {
-                      sessionStorage.setItem('fp_dismissed_map_tips', '1');
-                    } catch {
-                      // ignore storage quota errors
-                    }
-                  }}
-                  className="fp-btn text-[11px] font-mono underline shrink-0"
-                  style={{ color: 'var(--fp-cyan)' }}
-                >
-                  Got it
-                </button>
-              </div>
-            )}
-            <SmartShiftBanner />
+            {showShiftBanner && <SmartShiftBanner />}
             <div id="live-office-map">
               <OfficeMapCanvas />
             </div>
