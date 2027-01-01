@@ -1060,9 +1060,18 @@ export const OfficeMapCanvas: React.FC = () => {
 
       if (e.key === 'Tab' && proximityDock.whisperCommand) {
         e.preventDefault();
+        const cmd = proximityDock.whisperCommand;
         setGameChatOpen(true);
-        setGameChatInput(proximityDock.whisperCommand);
-        window.setTimeout(() => gameChatInputRef.current?.focus(), 20);
+        setGameChatInput(cmd);
+        const inputEl = gameChatInputRef.current;
+        if (inputEl) {
+          inputEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          inputEl.focus();
+          window.setTimeout(() => {
+            inputEl.focus();
+            inputEl.setSelectionRange(cmd.length, cmd.length);
+          }, 20);
+        }
         return;
       }
 
@@ -1128,6 +1137,8 @@ export const OfficeMapCanvas: React.FC = () => {
     currentRoomPortal,
     triggerRoomPortalAction,
     triggerGameEmote,
+    proximityDock,
+    openQuickChat,
   ]);
 
   const floorRooms = useMemo(() => getRoomsForFloor(activeFloor), [activeFloor]);
