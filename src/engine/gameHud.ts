@@ -232,3 +232,47 @@ export function computeActiveGameQuests(input: {
     },
   ];
 }
+
+export type AvatarFacing = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
+
+export function computeFacingDirection(
+  from: GridPoint,
+  to: GridPoint,
+  fallback: AvatarFacing = 'DOWN',
+): AvatarFacing {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (dx === 0 && dy === 0) return fallback;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    return dx > 0 ? 'RIGHT' : 'LEFT';
+  }
+  return dy > 0 ? 'DOWN' : 'UP';
+}
+
+export interface ProximityDockSummary {
+  peers: ColleaguePin[];
+  primaryPeer: ColleaguePin | null;
+  whisperCommand: string;
+}
+
+/**
+ * Returns teammates currently within earshot sorted by closest distance,
+ * powering the live proximity dock and 1-tap whisper cycling.
+ */
+export function getProximityDockSummary(
+  colleagues: ColleaguePin[],
+  floorId: FloorId,
+  origin: GridPoint,
+  radius: number = PROXIMITY_HEAR_RADIUS,
+): ProximityDockSummary {
+  const peers = findNearbyColleagues(colleagues, floorId, origin, radius).sort(
+    (a, b) => manhattanDistance(a.coords, origin) - manhattanDistance(b.coords, origin),
+  );
+  const primaryPeer = peers[0] ?? null;
+  const firstToken = primaryPeer ? primaryPeer.name.split(' ')[0].toLowerCase() : '';
+  return {
+    peers,
+    primaryPeer,
+    whisperCommand: firstToken ? `/w ${firstToken} ` : '',
+  };
+}

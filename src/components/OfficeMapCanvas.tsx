@@ -29,10 +29,13 @@ import {
 } from 'lucide-react';
 import {
   computeActiveGameQuests,
+  computeFacingDirection,
   findNearbyColleagues,
   GAME_EMOTES,
+  getProximityDockSummary,
   parseGameChatCommand,
   pickNearbyColleagueReply,
+  type AvatarFacing,
   type GameEmote,
   type ProximityLogEntry,
   type SpeechBubbleState,
@@ -374,6 +377,14 @@ export const OfficeMapCanvas: React.FC = () => {
   const [mapToolsOpen, setMapToolsOpen] = useState(false);
   const [kpiBannerOpen, setKpiBannerOpen] = useState(false);
   const [discoveryToast, setDiscoveryToast] = useState<string | null>(null);
+  const [userFacing, setUserFacing] = useState<AvatarFacing>('DOWN');
+  const [walkStepPhase, setWalkStepPhase] = useState<0 | 1>(0);
+  const lastKeyStepRef = useRef<number>(0);
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const activeGameQuests = useMemo(
     () =>
@@ -538,6 +549,13 @@ export const OfficeMapCanvas: React.FC = () => {
       });
     return [...syncedPeers, ...base];
   }, [strategyMeetingActive, liveCampusPeers]);
+
+  const proximityDock = useMemo(() => {
+    if (!geofence.monitoringActive || !geofence.deskCoords || activeFloor !== userFloor) {
+      return { peers: [], primaryPeer: null, whisperCommand: '' };
+    }
+    return getProximityDockSummary(liveColleagues, userFloor, geofence.deskCoords);
+  }, [geofence.monitoringActive, geofence.deskCoords, activeFloor, userFloor, liveColleagues]);
 
   const liveOnlineCount = useMemo(
     () =>
@@ -764,7 +782,11 @@ export const OfficeMapCanvas: React.FC = () => {
           if (onArrive) onArrive();
           return;
         }
-        updateDeskCoords(steps[idx]);
+        const prevPt = deskRef.current ?? steps[idx];
+        const nextPt = steps[idx];
+        setUserFacing((cur) => computeFacingDirection(prevPt, nextPt, cur));
+        setWalkStepPhase((p) => (p === 0 ? 1 : 0));
+        updateDeskCoords(nextPt);
         idx += 1;
       }, 135);
     },
@@ -1033,6 +1055,21 @@ export const OfficeMapCanvas: React.FC = () => {
         return;
       }
 
+      if (e.key === 'Tab' && proximityDock.whisperCommand) {
+        e.preventDefault();
+        setGameChatOpen(true);
+        setGameChatInput(proximityDock.whisperCommand);
+        window.setTimeout(() => gameChatInputRef.current?.focus(), 20);
+        return;
+      }
+
+      if (e.key.toLowerCase() === 'c' && proximityDock.primaryPeer && !e.repeat) {
+        e.preventDefault();
+        setSelectedId(proximityDock.primaryPeer.id);
+        openQuickChat(proximityDock.primaryPeer.id, 'Nearby Floor Chat');
+        return;
+      }
+
       if (e.key.toLowerCase() === 'e' && currentRoomPortal) {
         e.preventDefault();
         triggerRoomPortalAction();
@@ -1062,9 +1099,15 @@ export const OfficeMapCanvas: React.FC = () => {
       if (!dir) return;
 
       e.preventDefault();
+      const nowMs = Date.now();
+      if (e.repeat && nowMs - lastKeyStepRef.current < 125) return;
+      lastKeyStepRef.current = nowMs;
+
       stopWalking();
+      setUserFacing(dir);
       const next = stepWalkableMove(grid, deskRef.current, dir);
       if (next.x !== deskRef.current.x || next.y !== deskRef.current.y) {
+        setWalkStepPhase((p) => (p === 0 ? 1 : 0));
         updateDeskCoords(next);
       }
     };
@@ -2490,79 +2533,109 @@ export const OfficeMapCanvas: React.FC = () => {
                   );
                 })}
 
-              {/* Your Avatar (Rendered ONLY on your home floor when inside office geofence!) */}
+              {/* Your Avatar — Smooth 135ms Glide Interpolation, Directional Facing & Subtle Earshot Ring */}
               {geofence.monitoringActive &&
                 geofence.deskCoords &&
-                activeFloor === userFloor && (
-                  <g>
-                    <OfficeAvatar
-                      cx={geofence.deskCoords.x * TILE_PX + TILE_PX / 2}
-                      cy={geofence.deskCoords.y * TILE_PX + TILE_PX / 2}
-                      label={`You · ${STATUS_META[selfStatus].label.split(' ')[0]}`}
-                      shirtColor={selfStatus === 'OPEN' ? outfitColor : STATUS_META[selfStatus].color}
-                      hairColor="#0f172a"
-                      statusColor={STATUS_META[selfStatus].color}
-                      isSelf
-                    />
-                    {/* Original Workplace Companion Pet floating beside your avatar */}
+                activeFloor === userFloor && (() => {
+                  const selfPxX = geofence.deskCoords.x * TILE_PX + TILE_PX / 2;
+                  const selfPxY = geofence.deskCoords.y * TILE_PX + TILE_PX / 2;
+                  const bobY = !prefersReducedMotion && isWalking && walkStepPhase === 1 ? -2 : 0;
+                  const chevronPoints =
+                    userFacing === 'UP'
+                      ? '-4,-22 0,-27 4,-22'
+                      : userFacing === 'DOWN'
+                        ? '-4,18 0,23 4,18'
+                        : userFacing === 'LEFT'
+                          ? '-16,-4 -21,0 -16,4'
+                          : '16,-4 21,0 16,4';
+                  return (
                     <g
-                      transform={`translate(${geofence.deskCoords.x * TILE_PX + TILE_PX / 2 + 18}, ${
-                        geofence.deskCoords.y * TILE_PX + TILE_PX / 2 + 8
-                      })`}
+                      style={{
+                        transform: `translate(${selfPxX}px, ${selfPxY + bobY}px)`,
+                        transition: prefersReducedMotion ? 'none' : 'transform 135ms linear',
+                      }}
                     >
-                      <circle
-                        cx="0"
-                        cy="0"
-                        r="7"
-                        fill={companion.accent}
-                        stroke="#050814"
-                        strokeWidth="1.2"
+                      {/* Subtle Office-Quiet Proximity Earshot Radius Ring */}
+                      {(isWalking || gameChatOpen || proximityDock.peers.length > 0) && (
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={3.5 * TILE_PX}
+                          fill="rgba(34, 211, 238, 0.04)"
+                          stroke="rgba(34, 211, 238, 0.28)"
+                          strokeWidth="1.2"
+                          strokeDasharray="6 5"
+                          className="pointer-events-none"
+                        />
+                      )}
+                      {/* Directional Facing Chevron */}
+                      <polygon
+                        points={chevronPoints}
+                        fill="#22d3ee"
+                        opacity="0.9"
+                        className="pointer-events-none"
                       />
-                      <circle cx="-2.2" cy="-1.2" r="1.1" fill="#050814" />
-                      <circle cx="2.2" cy="-1.2" r="1.1" fill="#050814" />
-                      <text
-                        x="0"
-                        y="14"
-                        textAnchor="middle"
-                        fill={companion.accent}
-                        fontSize="7"
-                        fontWeight="700"
-                        fontFamily="JetBrains Mono, monospace"
-                      >
-                        {companion.name}
-                      </text>
-                    </g>
-                    {activeHelpFlag && (
-                      <g
-                        transform={`translate(${geofence.deskCoords.x * TILE_PX + TILE_PX / 2}, ${
-                          geofence.deskCoords.y * TILE_PX - 26
-                        })`}
-                      >
-                        <rect
-                          x="-76"
-                          y="-14"
-                          width="152"
-                          height="20"
-                          rx="10"
-                          fill="#f59e0b"
+                      <OfficeAvatar
+                        cx={0}
+                        cy={0}
+                        label={`You · ${STATUS_META[selfStatus].label.split(' ')[0]}`}
+                        shirtColor={selfStatus === 'OPEN' ? outfitColor : STATUS_META[selfStatus].color}
+                        hairColor="#0f172a"
+                        statusColor={STATUS_META[selfStatus].color}
+                        isSelf
+                      />
+                      {/* Workplace Companion Pet gliding beside your avatar */}
+                      <g transform="translate(18, 8)">
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r="7"
+                          fill={companion.accent}
                           stroke="#050814"
                           strokeWidth="1.2"
                         />
+                        <circle cx="-2.2" cy="-1.2" r="1.1" fill="#050814" />
+                        <circle cx="2.2" cy="-1.2" r="1.1" fill="#050814" />
                         <text
                           x="0"
-                          y="-1"
+                          y="14"
                           textAnchor="middle"
-                          fill="#050814"
-                          fontSize="9"
+                          fill={companion.accent}
+                          fontSize="7"
                           fontWeight="700"
                           fontFamily="JetBrains Mono, monospace"
                         >
-                          {activeHelpFlag.topic.slice(0, 22)}
+                          {companion.name}
                         </text>
                       </g>
-                    )}
-                  </g>
-                )}
+                      {activeHelpFlag && (
+                        <g transform="translate(0, -44)">
+                          <rect
+                            x="-76"
+                            y="-14"
+                            width="152"
+                            height="20"
+                            rx="10"
+                            fill="#f59e0b"
+                            stroke="#050814"
+                            strokeWidth="1.2"
+                          />
+                          <text
+                            x="0"
+                            y="-1"
+                            textAnchor="middle"
+                            fill="#050814"
+                            fontSize="9"
+                            fontWeight="700"
+                            fontFamily="JetBrains Mono, monospace"
+                          >
+                            {activeHelpFlag.topic.slice(0, 22)}
+                          </text>
+                        </g>
+                      )}
+                    </g>
+                  );
+                })()}
 
               {/* Tactile Yellow Desk Sticky Note Pins on SVG Map */}
               {liveColleagues
@@ -2817,7 +2890,7 @@ export const OfficeMapCanvas: React.FC = () => {
             )}
           </div>
 
-          {/* Playable RPG Game HUD Dock: Hit Enter to Chat, 1-5 Emotes, Fog-of-War & Proximity Feed */}
+          {/* Playable Map HUD Dock: Proximity Earshot Bar, Enter-to-Chat, Emotes & Fog-of-War */}
           {geofence.monitoringActive && (
             <div
               className="rounded-xl border p-3 space-y-2.5"
@@ -2826,6 +2899,72 @@ export const OfficeMapCanvas: React.FC = () => {
                 borderColor: gameChatOpen ? 'rgba(34, 211, 238, 0.6)' : 'var(--fp-border)',
               }}
             >
+              {/* Auto-Proximity Bar (Appears Whenever Teammates Are Within Earshot) */}
+              {proximityDock.primaryPeer && (
+                <div
+                  className="rounded-lg border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                  style={{
+                    background: isDark ? 'rgba(8, 24, 38, 0.92)' : 'rgba(224, 242, 254, 0.85)',
+                    borderColor: 'rgba(34, 211, 238, 0.42)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
+                    <span style={{ color: 'var(--fp-text)' }}>
+                      In earshot:{' '}
+                      <strong style={{ color: 'var(--fp-cyan)' }}>
+                        {proximityDock.primaryPeer.name.split(' ')[0]}
+                      </strong>
+                      {proximityDock.peers.length > 1
+                        ? ` +${proximityDock.peers.length - 1} more`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGameChatOpen(true);
+                        setGameChatInput(proximityDock.whisperCommand);
+                        window.setTimeout(() => gameChatInputRef.current?.focus(), 20);
+                      }}
+                      className="fp-btn px-2 py-0.5 rounded border font-mono text-[10px]"
+                      style={{ borderColor: 'rgba(192, 132, 252, 0.45)', color: '#c084fc' }}
+                    >
+                      [Tab] Whisper
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!proximityDock.primaryPeer) return;
+                        setSelectedId(proximityDock.primaryPeer.id);
+                        openQuickChat(proximityDock.primaryPeer.id, 'Nearby Floor Chat');
+                      }}
+                      className="fp-btn px-2 py-0.5 rounded border font-mono text-[10px]"
+                      style={{ borderColor: 'rgba(56, 189, 248, 0.45)', color: 'var(--fp-cyan)' }}
+                    >
+                      [C] Direct Chat
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const peerFirst = proximityDock.primaryPeer?.name.split(' ')[0] ?? 'team';
+                        setCollectiveHelps((c) => c + 1);
+                        spawnSpeechBubble('SELF', session.userName.split(' ')[0], `Shared runbook with ${peerFirst}!`, '#10b981');
+                        appendProximityLog({
+                          kind: 'SYSTEM',
+                          author: 'Unblock',
+                          text: `Shared quick runbook with ${peerFirst} · Team Plant grew!`,
+                        });
+                      }}
+                      className="fp-btn px-2 py-0.5 rounded border font-mono text-[10px]"
+                      style={{ borderColor: 'rgba(52, 211, 153, 0.5)', color: '#34d399' }}
+                    >
+                      Share Runbook (+Sprout)
+                    </button>
+                  </div>
+                </div>
+              )}
               {/* Compact 3-Line Proximity & Whisper Feed */}
               <div className="space-y-1 text-[11px] font-mono" aria-live="polite">
                 {proximityFeed.slice(-3).map((entry) => (

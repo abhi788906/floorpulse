@@ -81,7 +81,7 @@ aws agent-toolkit --region us-east-1 add-skill --skill-name aws-amplify
 
 ```bash
 npm ci
-npm run test                        # 71 Vitest unit, contract & fault-injection tests (13 suites)
+npm run test                        # 73 Vitest unit, contract & fault-injection tests (13 suites)
 npm run build                       # TypeScript strict check + Vite code-split build
 node scripts/check_bundle_budget.mjs # Enforces <= 250 KB gzipped main entry chunk (currently 57.6 KB)
 npm run gate                        # 10-check static security & privacy gate
@@ -94,7 +94,7 @@ aws amplifygen3 deploy -e production --region us-east-1
 ## Pre- & Post-Merge DevSecOps & E2E CI (7/7 Green · Protected `main` Branch)
 
 Branch protection on `main` blocks direct pushes, force-pushes, and branch deletion (`enforce_admins: true`). Every PR runs `.github/workflows/devsecops.yml` and `.github/workflows/e2e-a11y.yml`:
-1. **Vitest (`71/71` across 13 suites) + TypeScript Build + Bundle Budget (`57.6 KB` gzipped) + DevSecOps Gate (`10/10`) + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
+1. **Vitest (`73/73` across 13 suites) + TypeScript Build + Bundle Budget (`59.9 KB` gzipped) + DevSecOps Gate (`10/10`) + `npm audit --omit=dev --audit-level=high` (`0` vulnerabilities)**
 2. **Playwright Real-Browser E2E + `@axe-core/playwright` WCAG 2.1 AA** (`tests/e2e/run-e2e.mjs` — verifies persona sign-in closes modal, off-campus wipe stores `0` desk coord bytes in `localStorage`, and `0` critical a11y violations)
 3. **Checkov** (Terraform IaC audit)
 4. **Semgrep** (TypeScript, React & OWASP SAST)

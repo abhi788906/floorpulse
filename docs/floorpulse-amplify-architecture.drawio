@@ -62,7 +62,7 @@
         <mxCell id="grp_ci" value="4. DevSecOps CI &amp; Live Kernel RLS Verification" style="rounded=1;whiteSpace=wrap;html=1;verticalAlign=top;align=left;spacingLeft=12;spacingTop=8;fillColor=#0b1022;strokeColor=#f59e0b;strokeWidth=1.5;fontColor=#fbbf24;fontSize=13;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="380" y="330" width="320" height="200" as="geometry" />
         </mxCell>
-        <mxCell id="ci_pr" value="Protected main CI (7/7 Green)&#xa;Vitest (71/71) · Playwright + axe-core WCAG AA&#xa;Checkov · Semgrep · Trivy · Gitleaks · 10/10 Gate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#fbbf24;fontColor=#ffffff;fontSize=11;" vertex="1" parent="grp_ci">
+        <mxCell id="ci_pr" value="Protected main CI (7/7 Green)&#xa;Vitest (73/73) · Playwright + axe-core WCAG AA&#xa;Checkov · Semgrep · Trivy · Gitleaks · 10/10 Gate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#fbbf24;fontColor=#ffffff;fontSize=11;" vertex="1" parent="grp_ci">
           <mxGeometry x="20" y="48" width="280" height="64" as="geometry"/>
         </mxCell>
         <mxCell id="ci_rls" value="tests/rls/verify-rls.mjs (11/11 Live Proofs)&#xa;3-Persona + anon Adversarial PostgreSQL 17 Tests&#xa;Blocks 1970 Pod Exploit &amp; Private Whisper Leaks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#111833;strokeColor=#10b981;fontColor=#a7f3d0;fontSize=11;" vertex="1" parent="grp_ci">

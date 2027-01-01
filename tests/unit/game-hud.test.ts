@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeActiveGameQuests,
+  computeFacingDirection,
   findNearbyColleagues,
+  getProximityDockSummary,
   parseGameChatCommand,
   pickNearbyColleagueReply,
 } from '../../src/engine/gameHud';
@@ -80,5 +82,22 @@ describe('Playable RPG Map HUD Engine (Enter-to-Chat, Whispers, Proximity & Ques
     });
     expect(quests).toHaveLength(4);
     expect(quests.every((q) => q.completed)).toBe(true);
+  });
+
+  it('computes 4-directional facing from tile movement deltas', () => {
+    expect(computeFacingDirection({ x: 5, y: 5 }, { x: 6, y: 5 })).toBe('RIGHT');
+    expect(computeFacingDirection({ x: 5, y: 5 }, { x: 4, y: 5 })).toBe('LEFT');
+    expect(computeFacingDirection({ x: 5, y: 5 }, { x: 5, y: 4 })).toBe('UP');
+    expect(computeFacingDirection({ x: 5, y: 5 }, { x: 5, y: 6 })).toBe('DOWN');
+    expect(computeFacingDirection({ x: 5, y: 5 }, { x: 5, y: 5 }, 'LEFT')).toBe('LEFT');
+  });
+
+  it('builds a sorted proximity dock summary with closest peer and whisper command', () => {
+    const f4Peers = INITIAL_COLLEAGUES.filter((c) => c.floorId === 'F4');
+    const target = f4Peers[0];
+    const summary = getProximityDockSummary(INITIAL_COLLEAGUES, 'F4', target.coords, 5);
+    expect(summary.primaryPeer?.id).toBe(target.id);
+    expect(summary.whisperCommand).toBe(`/w ${target.name.split(' ')[0].toLowerCase()} `);
+    expect(summary.peers.length).toBeGreaterThanOrEqual(1);
   });
 });
