@@ -2931,14 +2931,27 @@ export const OfficeMapCanvas: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
+                        const cmd = proximityDock.whisperCommand;
                         setGameChatOpen(true);
-                        setGameChatInput(proximityDock.whisperCommand);
-                        window.setTimeout(() => gameChatInputRef.current?.focus(), 20);
+                        setGameChatInput(cmd);
+                        const inputEl = gameChatInputRef.current;
+                        if (inputEl) {
+                          inputEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                          inputEl.focus();
+                          window.setTimeout(() => {
+                            inputEl.focus();
+                            inputEl.setSelectionRange(cmd.length, cmd.length);
+                          }, 20);
+                        }
                       }}
                       className="fp-btn px-2 py-0.5 rounded border font-mono text-[10px]"
-                      style={{ borderColor: 'rgba(192, 132, 252, 0.45)', color: '#c084fc' }}
+                      style={{
+                        background: gameChatInput.startsWith('/w ') ? 'rgba(192, 132, 252, 0.22)' : 'transparent',
+                        borderColor: 'rgba(192, 132, 252, 0.55)',
+                        color: '#c084fc',
+                      }}
                     >
-                      [Tab] Whisper
+                      [Tab] Whisper {proximityDock.primaryPeer.name.split(' ')[0]}
                     </button>
                     <button
                       type="button"
@@ -3027,8 +3040,18 @@ export const OfficeMapCanvas: React.FC = () => {
                       aria-label="In-game proximity chat and slash commands"
                       className="w-full sm:pl-16 pl-3 pr-3 py-1.5 rounded-lg text-xs border outline-none"
                       style={{
-                        background: isDark ? 'rgba(11, 16, 34, 0.9)' : '#ffffff',
-                        borderColor: gameChatOpen ? 'var(--fp-cyan)' : 'var(--fp-border)',
+                        background: gameChatInput.startsWith('/w ')
+                          ? isDark
+                            ? 'rgba(59, 7, 100, 0.45)'
+                            : 'rgba(243, 232, 255, 0.95)'
+                          : isDark
+                            ? 'rgba(11, 16, 34, 0.9)'
+                            : '#ffffff',
+                        borderColor: gameChatInput.startsWith('/w ')
+                          ? '#c084fc'
+                          : gameChatOpen
+                            ? 'var(--fp-cyan)'
+                            : 'var(--fp-border)',
                         color: 'var(--fp-text)',
                       }}
                     />
