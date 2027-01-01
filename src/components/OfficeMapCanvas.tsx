@@ -929,6 +929,7 @@ export const OfficeMapCanvas: React.FC = () => {
       const parsed = parseGameChatCommand(gameChatInput);
       setGameChatInput('');
       setGameChatOpen(false);
+      gameChatInputRef.current?.blur();
       if (parsed.kind === 'EMPTY' || !geofence.monitoringActive || !deskRef.current) return;
 
       if (parsed.kind === 'EMOTE') {
@@ -1040,9 +1041,11 @@ export const OfficeMapCanvas: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
-      if (e.key === 'Escape' && gameChatOpen) {
+      if (e.key === 'Escape' && (gameChatOpen || tag === 'input' || tag === 'textarea')) {
         e.preventDefault();
         setGameChatOpen(false);
+        gameChatInputRef.current?.blur();
+        (document.activeElement as HTMLElement | null)?.blur?.();
         return;
       }
       if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -1211,6 +1214,10 @@ export const OfficeMapCanvas: React.FC = () => {
   };
 
   const handleTileClick = (pt: GridPoint) => {
+    if (typeof document !== 'undefined') {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    setGameChatOpen(false);
     const colleagueAtTile = floorColleagues.find(
       (c) => Math.abs(c.coords.x - pt.x) <= 1 && Math.abs(c.coords.y - pt.y) <= 1,
     );
