@@ -82,7 +82,9 @@ export const PrivacyGeofenceBar: React.FC = () => {
       () => {
         setCheckingGps(false);
         setGpsError(true);
-        setGpsNotice('Location permission declined — staying in explicit opt-in privacy mode. Retry anytime.');
+        setGpsNotice(
+          `Browser GPS unavailable or declined — use the manual Leave Office / Reconnect button; PostgreSQL 17 RLS still enforces your ${ttlMinutes}m presence TTL.`,
+        );
       },
       { enableHighAccuracy: false, timeout: 5000, maximumAge: 30000 },
     );
@@ -90,15 +92,15 @@ export const PrivacyGeofenceBar: React.FC = () => {
 
   return (
     <div
-      className="border-t py-2 px-4 sm:px-6 text-xs"
+      className="border-t py-1.5 sm:py-2 px-3 sm:px-6 text-xs"
       style={{
         background: theme === 'dark' ? 'rgba(8, 12, 26, 0.88)' : 'rgba(248, 250, 252, 0.96)',
         borderColor: 'var(--fp-border)',
         color: 'var(--fp-text-muted)',
       }}
     >
-      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           {geofence.monitoringActive ? (
             <ShieldCheck className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
           ) : (
@@ -107,7 +109,10 @@ export const PrivacyGeofenceBar: React.FC = () => {
 
           {geofence.monitoringActive ? (
             <span className="truncate">
-              <strong style={{ color: 'var(--fp-text)' }}>Client Geofence + RLS TTL</strong> &middot;{' '}
+              <strong className="hidden sm:inline" style={{ color: 'var(--fp-text)' }}>
+                Client Geofence + RLS TTL
+              </strong>
+              <span className="hidden sm:inline"> &middot; </span>
               <span style={{ color: 'var(--fp-cyan)' }}>
                 {session.officeName} ({geofence.deskCoords?.x}, {geofence.deskCoords?.y})
               </span>{' '}
