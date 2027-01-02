@@ -3,7 +3,7 @@
 > *"Your employer should know whether the office is safe and energized — they shouldn't need to know where you are every minute to prove it."*
 
 > **Live Production App (AWS Amplify Gen 3 · Postgres 17 RLS · Basic Free Plan `$0.00/mo`):** https://floorpulse.amplify.app  
-> **Demo Video:** https://youtu.be/edn9DJOiN4I  
+> **Demo Video:** https://youtu.be/jKWA5J7V53s  
 > **AWS Builder Center Project Article:** https://builder.aws.com/project/3O62qonqvgXoN8JzkTAegbxLZui/floorpulse-your-hybrid-office-without-the-surveillance  
 > **PostgreSQL 17 Kernel RLS Migrations & Verification:** [migrations/](./migrations) · [tests/rls/verify-rls.mjs](./tests/rls/verify-rls.mjs) (20+ RLS policies, zero `anon` PII grants)  
 > **AWS Agent Toolkit Proof:** [docs/agent-toolkit-proof.md](./docs/agent-toolkit-proof.md)  
